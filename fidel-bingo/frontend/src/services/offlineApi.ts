@@ -678,8 +678,9 @@ export const offlineGameApi = {
         }
 
         // Cache this cartela and the gameCartelas mapping in IDB so offline fallback works
+        // Also read currentUser here so allowedPatterns is available for win detection below
+        const currentUser = await dbGet<any>('user', 'me');
         if (Array.isArray(serverData.numbers)) {
-          const currentUser = await dbGet<any>('user', 'me');
           const cartelaToCache = { ...serverData, id: serverData.id, cardNumber, userId: currentUser?.id };
           if (serverData.id) {
             await dbPut('cartelas', cartelaToCache).catch(() => {});
@@ -702,16 +703,20 @@ export const offlineGameApi = {
           const cachedGame = await dbGet<any>('games', gameId);
           const requiredPattern: string = cachedGame?.winPattern ?? 'line1';
 
+          // Read per-user allowed patterns so excluded specials don't count as lines
+          const allowedPats: string[] | null = currentUser?.allowedPatterns ?? null;
+          const allows = (p: string) => !allowedPats || allowedPats.includes(p);
+
           const countL = (): number => {
             let n = 0;
             for (let r = 0; r < 5; r++) if ([0,1,2,3,4].every(c => mask[r*5+c])) n++;
             for (let c = 0; c < 5; c++) if ([0,1,2,3,4].every(r => mask[r*5+c])) n++;
             if ([0,6,12,18,24].every(i => mask[i])) n++;
             if ([4,8,12,16,20].every(i => mask[i])) n++;
-            if (mask[0] && mask[4] && mask[20] && mask[24]) n++;
-            if ([6,7,8,11,13,16,17,18].every(i => mask[i])) n++;
-            if (mask[6] && mask[8] && mask[16] && mask[18]) n++;
-            if (mask[7] && mask[11] && mask[13] && mask[17]) n++;
+            if (allows('fourCorners')   && mask[0] && mask[4] && mask[20] && mask[24]) n++;
+            if (allows('roundFree')     && [6,7,8,11,13,16,17,18].every(i => mask[i])) n++;
+            if (allows('centerDiamond') && mask[6] && mask[8] && mask[16] && mask[18]) n++;
+            if (allows('centerCross')   && mask[7] && mask[11] && mask[13] && mask[17]) n++;
             return n;
           };
           const checkWinFromMask = (pattern: string): boolean => {
@@ -799,20 +804,25 @@ export const offlineGameApi = {
       i === 12 ? true : called.includes(n)
     );
 
-    // Replicate WinnerDetection — a "line" is any row, column, diagonal, corners, roundFree, centerDiamond, or centerCross
+    // Replicate WinnerDetection — a "line" is any row, column, diagonal, and
+    // special patterns (fourCorners, roundFree, centerDiamond, centerCross) only
+    // when they are in the user's allowedPatterns (null = all allowed).
+    const offlineAllowedPats: string[] | null = currentUser?.allowedPatterns ?? null;
+    const offlineAllows = (p: string) => !offlineAllowedPats || offlineAllowedPats.includes(p);
+
     const countLines = (): number => {
       let n = 0;
       for (let r = 0; r < 5; r++) if ([0,1,2,3,4].every(c => mask[r*5+c])) n++;
       for (let c = 0; c < 5; c++) if ([0,1,2,3,4].every(r => mask[r*5+c])) n++;
       if ([0,6,12,18,24].every(i => mask[i])) n++;
       if ([4,8,12,16,20].every(i => mask[i])) n++;
-      if (mask[0] && mask[4] && mask[20] && mask[24]) n++;
+      if (offlineAllows('fourCorners')   && mask[0] && mask[4] && mask[20] && mask[24]) n++;
       // Round Free ring (8 cells surrounding center) counts as a line — matches backend
-      if ([6,7,8,11,13,16,17,18].every(i => mask[i])) n++;
+      if (offlineAllows('roundFree')     && [6,7,8,11,13,16,17,18].every(i => mask[i])) n++;
       // Center Diamond — 4 diagonal neighbors of center
-      if (mask[6] && mask[8] && mask[16] && mask[18]) n++;
+      if (offlineAllows('centerDiamond') && mask[6] && mask[8] && mask[16] && mask[18]) n++;
       // Center Cross — 4 orthogonal neighbors of center
-      if (mask[7] && mask[11] && mask[13] && mask[17]) n++;
+      if (offlineAllows('centerCross')   && mask[7] && mask[11] && mask[13] && mask[17]) n++;
       return n;
     };
 
