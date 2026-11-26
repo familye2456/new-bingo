@@ -405,6 +405,7 @@ router.patch('/:id/voice', authorize('admin', 'agent'), async (req: AuthRequest,
 const ALL_PATTERNS = [
   'line1','line2','line3','fullhouse','fourCorners','X','plus','T','L',
   'frame','roundFree','centerDiamond','centerCross',
+  'topLeft2x2','topRight2x2','bottomLeft2x2','bottomRight2x2',
 ];
 router.patch('/:id/win-patterns', authorize('admin'), async (req: AuthRequest, res: Response) => {
   const { patterns } = req.body;

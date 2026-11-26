@@ -713,10 +713,14 @@ export const offlineGameApi = {
             for (let c = 0; c < 5; c++) if ([0,1,2,3,4].every(r => mask[r*5+c])) n++;
             if ([0,6,12,18,24].every(i => mask[i])) n++;
             if ([4,8,12,16,20].every(i => mask[i])) n++;
-            if (allows('fourCorners')   && mask[0] && mask[4] && mask[20] && mask[24]) n++;
-            if (allows('roundFree')     && [6,7,8,11,13,16,17,18].every(i => mask[i])) n++;
-            if (allows('centerDiamond') && mask[6] && mask[8] && mask[16] && mask[18]) n++;
-            if (allows('centerCross')   && mask[7] && mask[11] && mask[13] && mask[17]) n++;
+            if (allows('fourCorners')    && mask[0] && mask[4] && mask[20] && mask[24]) n++;
+            if (allows('roundFree')      && [6,7,8,11,13,16,17,18].every(i => mask[i])) n++;
+            if (allows('centerDiamond')  && mask[6] && mask[8] && mask[16] && mask[18]) n++;
+            if (allows('centerCross')    && mask[7] && mask[11] && mask[13] && mask[17]) n++;
+            if (allows('topLeft2x2')     && mask[0] && mask[1] && mask[5] && mask[6]) n++;
+            if (allows('topRight2x2')    && mask[3] && mask[4] && mask[8] && mask[9]) n++;
+            if (allows('bottomLeft2x2')  && mask[15] && mask[16] && mask[20] && mask[21]) n++;
+            if (allows('bottomRight2x2') && mask[18] && mask[19] && mask[23] && mask[24]) n++;
             return n;
           };
           const checkWinFromMask = (pattern: string): boolean => {
@@ -734,6 +738,10 @@ export const offlineGameApi = {
               case 'roundFree': return [6,7,8,11,13,16,17,18].every(i=>mask[i]);
               case 'centerDiamond': return mask[6] && mask[8] && mask[16] && mask[18];
               case 'centerCross': return mask[7] && mask[11] && mask[13] && mask[17];
+              case 'topLeft2x2': return mask[0] && mask[1] && mask[5] && mask[6];
+              case 'topRight2x2': return mask[3] && mask[4] && mask[8] && mask[9];
+              case 'bottomLeft2x2': return mask[15] && mask[16] && mask[20] && mask[21];
+              case 'bottomRight2x2': return mask[18] && mask[19] && mask[23] && mask[24];
               case 'row': return [0,1,2,3,4].some(r => [0,1,2,3,4].every(c => mask[r*5+c]));
               case 'column': return [0,1,2,3,4].some(c => [0,1,2,3,4].every(r => mask[r*5+c]));
               case 'diagonal': return [0,6,12,18,24].every(i=>mask[i]) || [4,8,12,16,20].every(i=>mask[i]);
@@ -751,6 +759,10 @@ export const offlineGameApi = {
             if (checkWinFromMask('centerDiamond')) return 'centerDiamond';
             if (checkWinFromMask('centerCross')) return 'centerCross';
             if (checkWinFromMask('fourCorners')) return 'fourCorners';
+            if (checkWinFromMask('topLeft2x2')) return 'topLeft2x2';
+            if (checkWinFromMask('topRight2x2')) return 'topRight2x2';
+            if (checkWinFromMask('bottomLeft2x2')) return 'bottomLeft2x2';
+            if (checkWinFromMask('bottomRight2x2')) return 'bottomRight2x2';
             const lines = countL();
             if (lines >= 3) return 'line3';
             if (lines >= 2) return 'line2';
@@ -816,13 +828,18 @@ export const offlineGameApi = {
       for (let c = 0; c < 5; c++) if ([0,1,2,3,4].every(r => mask[r*5+c])) n++;
       if ([0,6,12,18,24].every(i => mask[i])) n++;
       if ([4,8,12,16,20].every(i => mask[i])) n++;
-      if (offlineAllows('fourCorners')   && mask[0] && mask[4] && mask[20] && mask[24]) n++;
+      if (offlineAllows('fourCorners')    && mask[0] && mask[4] && mask[20] && mask[24]) n++;
       // Round Free ring (8 cells surrounding center) counts as a line — matches backend
-      if (offlineAllows('roundFree')     && [6,7,8,11,13,16,17,18].every(i => mask[i])) n++;
+      if (offlineAllows('roundFree')      && [6,7,8,11,13,16,17,18].every(i => mask[i])) n++;
       // Center Diamond — 4 diagonal neighbors of center
-      if (offlineAllows('centerDiamond') && mask[6] && mask[8] && mask[16] && mask[18]) n++;
+      if (offlineAllows('centerDiamond')  && mask[6] && mask[8] && mask[16] && mask[18]) n++;
       // Center Cross — 4 orthogonal neighbors of center
-      if (offlineAllows('centerCross')   && mask[7] && mask[11] && mask[13] && mask[17]) n++;
+      if (offlineAllows('centerCross')    && mask[7] && mask[11] && mask[13] && mask[17]) n++;
+      // 2×2 corner blocks
+      if (offlineAllows('topLeft2x2')     && mask[0] && mask[1] && mask[5] && mask[6]) n++;
+      if (offlineAllows('topRight2x2')    && mask[3] && mask[4] && mask[8] && mask[9]) n++;
+      if (offlineAllows('bottomLeft2x2')  && mask[15] && mask[16] && mask[20] && mask[21]) n++;
+      if (offlineAllows('bottomRight2x2') && mask[18] && mask[19] && mask[23] && mask[24]) n++;
       return n;
     };
 
@@ -842,6 +859,10 @@ export const offlineGameApi = {
         case 'roundFree':    return [6,7,8,11,13,16,17,18].every(i => mask[i]);
         case 'centerDiamond': return mask[6] && mask[8] && mask[16] && mask[18];
         case 'centerCross':   return mask[7] && mask[11] && mask[13] && mask[17];
+        case 'topLeft2x2':     return mask[0] && mask[1] && mask[5] && mask[6];
+        case 'topRight2x2':    return mask[3] && mask[4] && mask[8] && mask[9];
+        case 'bottomLeft2x2':  return mask[15] && mask[16] && mask[20] && mask[21];
+        case 'bottomRight2x2': return mask[18] && mask[19] && mask[23] && mask[24];
         // Legacy aliases — match backend behaviour
         case 'any':      return countLines() >= 1;
         case 'row':      return [0,1,2,3,4].some(r => [0,1,2,3,4].every(c => mask[r*5+c]));
@@ -862,6 +883,10 @@ export const offlineGameApi = {
       if (checkWin('centerDiamond')) return 'centerDiamond';
       if (checkWin('centerCross')) return 'centerCross';
       if (checkWin('fourCorners')) return 'fourCorners';
+      if (checkWin('topLeft2x2')) return 'topLeft2x2';
+      if (checkWin('topRight2x2')) return 'topRight2x2';
+      if (checkWin('bottomLeft2x2')) return 'bottomLeft2x2';
+      if (checkWin('bottomRight2x2')) return 'bottomRight2x2';
       const lines = countLines();
       if (lines === 0) return null;
       if (lines >= 3) return 'line3';

@@ -14,10 +14,14 @@ interface UserRecord {
  * Regular rows, columns, and both diagonals always count and are not configurable.
  */
 const COUNTABLE_PATTERNS: { value: string; label: string; desc: string }[] = [
-  { value: 'fourCorners',   label: 'Four Corners',   desc: 'All 4 corner cells marked' },
-  { value: 'roundFree',     label: 'Round Free',     desc: '8 cells surrounding the center' },
-  { value: 'centerDiamond', label: 'Center Diamond', desc: '4 diagonal neighbors of center' },
-  { value: 'centerCross',   label: 'Center Cross',   desc: '4 orthogonal neighbors of center' },
+  { value: 'fourCorners',    label: 'Four Corners',      desc: 'All 4 corner cells marked' },
+  { value: 'roundFree',      label: 'Round Free',        desc: '8 cells surrounding the center' },
+  { value: 'centerDiamond',  label: 'Center Diamond',    desc: '4 diagonal neighbors of center' },
+  { value: 'centerCross',    label: 'Center Cross',      desc: '4 orthogonal neighbors of center' },
+  { value: 'topLeft2x2',     label: 'Top-Left 2×2',     desc: 'B+I columns, rows 1 & 2 (4 cells)' },
+  { value: 'topRight2x2',    label: 'Top-Right 2×2',    desc: 'G+O columns, rows 1 & 2 (4 cells)' },
+  { value: 'bottomLeft2x2',  label: 'Bottom-Left 2×2',  desc: 'B+I columns, rows 4 & 5 (4 cells)' },
+  { value: 'bottomRight2x2', label: 'Bottom-Right 2×2', desc: 'G+O columns, rows 4 & 5 (4 cells)' },
 ];
 
 const ALL_SPECIAL = new Set(COUNTABLE_PATTERNS.map(p => p.value));
