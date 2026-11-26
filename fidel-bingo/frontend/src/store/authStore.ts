@@ -1,49 +1,5 @@
 import { create } from 'zustand';
-import { authApi } from '../services/api';
-import { dbPut, dbGet, dbClear } from '../services/db';
-import { api } from '../services/api';
-
-const NEG_BAL_KEY = 'neg_balance_last_positive';
-const NEG_BAL_LOCKED_KEY = 'neg_balance_locked'; // persists across page reloads
-
-/** Read the persisted lock flag — survives Zustand store resets on page reload */
-export function isNegativeBalanceLocked(): boolean {
-  return localStorage.getItem(NEG_BAL_LOCKED_KEY) === '1';
-}
-
-/**
- * Shared helper — given a freshly fetched balance, update negativeBalance state.
- * Called from refreshBalance, fetchMe, and sync.ts checkNegativeBalanceAfterSync.
- * Returns true if balance is negative.
- */
-export function applyNegativeBalanceCheck(
-  balance: number,
-  paymentType: string | undefined,
-  role: string,
-  getState: () => AuthState,
-  setState: (partial: Partial<AuthState>) => void,
-) {
-  if (paymentType === 'postpaid' || role === 'admin' || role === 'agent') return false;
-
-  if (balance < 0) {
-    const stored = parseFloat(localStorage.getItem(NEG_BAL_KEY) ?? '');
-    const lastPositive = isNaN(stored) ? 0 : stored;
-    // Persist lock to localStorage so it survives page reload
-    localStorage.setItem(NEG_BAL_LOCKED_KEY, '1');
-    setState({ negativeBalance: true, lastPositiveBalance: lastPositive });
-    // Fire backend alert in background — don't block caller
-    api.post('/users/me/alert-negative-balance').catch(() => {});
-    return true;
-  } else {
-    localStorage.setItem(NEG_BAL_KEY, String(balance));
-    // Only clear the lock if balance is genuinely positive AND we were locked
-    if (getState().negativeBalance || isNegativeBalanceLocked()) {
-      localStorage.removeItem(NEG_BAL_LOCKED_KEY);
-      setState({ negativeBalance: false });
-    }
-    return false;
-  }
-}
+import { authApi, api } from '../services/api';
 
 interface User {
   id: string;
@@ -56,23 +12,17 @@ interface User {
   paymentType?: string;
   status?: string;
   cartelaBonusEnabled?: boolean;
-}
-
-export interface CacheStep {
-  label: string;
-  status: 'pending' | 'loading' | 'done' | 'skipped';
-  count?: number;
-  total?: number;   // for SW step: total assets expected
-  cached?: number;  // for SW step: assets cached so far
+  assignedVoice?: string;
+  allowedPatterns?: string[] | null;
 }
 
 interface AuthState {
   user: User | null;
   loading: boolean;
   initialized: boolean;
+  // kept for API compatibility — always false in online-only mode
   negativeBalance: boolean;
   lastPositiveBalance: number | null;
-  cacheSteps: CacheStep[];
   swReady: boolean;
   login: (identifier: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
@@ -84,314 +34,112 @@ interface AuthState {
   setLastPositiveBalance: (val: number) => void;
 }
 
-const STEPS: CacheStep[] = [
-  { label: 'Profile',      status: 'pending' },
-  { label: 'Cartelas',     status: 'pending' },
-  { label: 'Games',        status: 'pending' },
-  { label: 'Transactions', status: 'pending' },
-  { label: 'App & Sounds', status: 'pending' },
-  { label: 'Voice Sounds', status: 'pending' },
+const VALID_VOICES = [
+  'boy sound','boy simpol','boy with symbol','boy1 sound',
+  'girl sound','girl 1','girl oro','men arada','men gold',
+  'men tigrina','hp sound','double sound',
 ];
 
-/** Wait for the service worker to finish installing and caching all assets, with progress */
-async function waitForSWReady(
-  onProgress: (cached: number, total: number) => void
-): Promise<void> {
-  if (!('serviceWorker' in navigator) || !('caches' in window)) return;
-
-  try {
-    const reg = await navigator.serviceWorker.ready;
-    const sw = reg.installing ?? reg.waiting;
-
-    // Poll Cache Storage for progress
-    const poll = async () => {
-      try {
-        const cacheNames = await caches.keys();
-        let cached = 0;
-        for (const name of cacheNames) {
-          const cache = await caches.open(name);
-          const keys = await cache.keys();
-          cached += keys.length;
-        }
-        return cached;
-      } catch { return 0; }
-    };
-
-    if (!sw) {
-      // SW already active — just count what's cached
-      const cached = await poll();
-      onProgress(cached, cached || 1);
-      return;
-    }
-
-    // Poll every 500ms while SW is installing
-    await new Promise<void>((resolve) => {
-      let lastCached = 0;
-
-      const interval = setInterval(async () => {
-        const cached = await poll();
-        if (cached !== lastCached) {
-          lastCached = cached;
-          onProgress(cached, Math.max(cached, lastCached));
-        }
-      }, 500);
-
-      sw.addEventListener('statechange', async function handler(e) {
-        if ((e.target as ServiceWorker).state === 'activated') {
-          sw.removeEventListener('statechange', handler);
-          clearInterval(interval);
-          const final = await poll();
-          onProgress(final, final || 1);
-          resolve();
-        }
-      });
-
-      // Timeout after 90s
-      setTimeout(() => { clearInterval(interval); resolve(); }, 90_000);
-    });
-  } catch {
-    // SW not available — ignore
+function applyAssignedVoice(assignedVoice: string | undefined) {
+  if (!assignedVoice || !VALID_VOICES.includes(assignedVoice)) return;
+  const existing = localStorage.getItem('game-settings');
+  const parsed = existing ? (() => { try { return JSON.parse(existing); } catch { return null; } })() : null;
+  if (!parsed?.state?.voice) {
+    localStorage.setItem('game-settings', JSON.stringify({ state: { voice: assignedVoice, autoCallInterval: 5 }, version: 0 }));
   }
 }
+
+// No-op kept for import compatibility with sync.ts
+export function isNegativeBalanceLocked(): boolean { return false; }
+export function applyNegativeBalanceCheck() { return false; }
 
 export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
   loading: false,
   initialized: false,
-  negativeBalance: isNegativeBalanceLocked(), // restore from localStorage on page reload
-  lastPositiveBalance: (() => {
-    const v = parseFloat(localStorage.getItem(NEG_BAL_KEY) ?? '');
-    return isNaN(v) ? null : v;
-  })(),
-  cacheSteps: [],
+  negativeBalance: false,
+  lastPositiveBalance: null,
   swReady: false,
 
   login: async (identifier, password) => {
-    set({ loading: true, cacheSteps: [] });
+    set({ loading: true });
     try {
       const res = await authApi.login({ identifier, password });
       const { user, accessToken, refreshToken } = res.data.data;
       if (accessToken) localStorage.setItem('access_token', accessToken);
       if (refreshToken) localStorage.setItem('refresh_token', refreshToken);
-      await dbPut('user', user, 'me');
 
-      // Apply admin-set default voice
-      const validVoices = ['boy sound','boy simpol','boy with symbol','boy1 sound','girl sound','girl 1','girl oro','men arada','men gold','men tigrina','hp sound','double sound'];
+      // Apply admin-assigned voice if set
       const defaultVoice = localStorage.getItem(`default_voice_${user.username}`);
-      if (defaultVoice && validVoices.includes(defaultVoice)) {
-        // Persist admin-assigned voice into the IDB user record so it survives cross-device sessions
-        const userWithVoice = { ...user, assignedVoice: defaultVoice };
-        await dbPut('user', userWithVoice, 'me');
+      if (defaultVoice && VALID_VOICES.includes(defaultVoice)) {
         localStorage.removeItem(`default_voice_${user.username}`);
-        // Apply to game-settings store — always overwrite so admin-assigned voice takes effect
         localStorage.setItem('game-settings', JSON.stringify({ state: { voice: defaultVoice, autoCallInterval: 5 }, version: 0 }));
       } else {
-        // Restore previously-assigned voice from IDB user record (works across devices/page reloads)
-        const storedUser = await dbGet<any>('user', 'me');
-        const assignedVoice = storedUser?.assignedVoice ?? user.assignedVoice;
-        if (assignedVoice && validVoices.includes(assignedVoice)) {
-          const existing = localStorage.getItem('game-settings');
-          const parsed = existing ? JSON.parse(existing) : null;
-          // Only apply if the user hasn't manually changed it away from the default
-          if (!parsed || !parsed.state?.voice) {
-            localStorage.setItem('game-settings', JSON.stringify({ state: { voice: assignedVoice, autoCallInterval: 5 }, version: 0 }));
-          }
-        }
+        applyAssignedVoice(user.assignedVoice);
       }
 
-      if (user.paymentType === 'prepaid' && user.role !== 'admin') {
-        // Skip download screen if already cached for this user
-        const cacheKey = `sw_cached_${user.id}`;
-        const alreadyCached = localStorage.getItem(cacheKey) === '1';
-
-        if (alreadyCached) {
-          // Even if data was cached before, check if voice sounds still need downloading
-          const { isVoiceFullyCached, downloadVoiceSounds: _dlVoice } = await import('../services/db');
-          const currentVoice = (() => {
-            try {
-              const s = localStorage.getItem('game-settings');
-              const validVoices = ['boy sound','boy simpol','boy with symbol','boy1 sound','girl sound','girl 1','girl oro','men arada','men gold','men tigrina','hp sound','double sound'];
-              const v = s ? JSON.parse(s)?.state?.voice : null;
-              return validVoices.includes(v) ? v : 'boy sound';
-            } catch { return 'boy sound'; }
-          })();
-          const voiceReady = await isVoiceFullyCached(currentVoice);
-          if (voiceReady) {
-            set({ user, loading: false, initialized: true });
-          } else {
-            // Show blocking download screen just for sounds
-            set({ user, loading: false, initialized: false });
-            const steps: CacheStep[] = [{ label: 'Voice Sounds', status: 'loading', cached: 0, total: 75 }];
-            set({ cacheSteps: steps });
-            await _dlVoice(currentVoice, (cached, total) => {
-              steps[0] = { ...steps[0], cached, total };
-              set({ cacheSteps: [...steps] });
-            });
-            steps[0] = { ...steps[0], status: 'done' };
-            set({ cacheSteps: [...steps], initialized: true });
-          }
-        } else {
-          // Show download screen — NOT initialized yet, user stays blocked
-          set({ user, loading: false, initialized: false });
-
-          const steps: CacheStep[] = STEPS.map(s => ({ ...s }));
-          set({ cacheSteps: steps });
-
-          const mark = (i: number, status: CacheStep['status'], count?: number) => {
-            steps[i] = { ...steps[i], status, ...(count !== undefined ? { count } : {}) };
-            set({ cacheSteps: [...steps] });
-          };
-
-          const fetches: Array<{ url: string; store: string; key?: string; index: number }> = [
-            { url: '/users/me',              store: 'user',         key: 'me', index: 0 },
-            { url: '/cartelas/mine',         store: 'cartelas',                index: 1 },
-            { url: '/games/mine',            store: 'games',                   index: 2 },
-            { url: '/users/me/transactions', store: 'transactions',            index: 3 },
-          ];
-
-          // Mark all data steps as loading immediately, then fetch in parallel
-          fetches.forEach(f => mark(f.index, 'loading'));
-
-          const { dbClear: _dbClear } = await import('../services/db');
-
-          await Promise.all(fetches.map(async (f) => {
-            try {
-              const r = await api.get(f.url);
-              const data = r.data.data;
-              if (f.key) {
-                await dbPut(f.store, data, f.key);
-                mark(f.index, 'done', 1);
-              } else {
-                const items: any[] = data ?? [];
-                if (f.store === 'cartelas') {
-                  await _dbClear('cartelas');
-                  for (const item of items) await dbPut(f.store, { ...item, userId: user.id });
-                } else if (f.store === 'games') {
-                  await _dbClear('games');
-                  for (const item of items) await dbPut(f.store, item);
-                } else {
-                  for (const item of items) await dbPut(f.store, item);
-                }
-                mark(f.index, 'done', items.length);
-              }
-            } catch {
-              mark(f.index, 'skipped');
-            }
-          }));
-
-          // Mark as cached now (data is in IndexedDB) so next login skips this screen
-          localStorage.setItem(cacheKey, '1');
-
-          // Let the SW install in the background — don't block the user
-          mark(4, 'done');
-
-          // Download voice sounds — block UI until complete
-          {
-            const { downloadVoiceSounds: _dlVoice } = await import('../services/db');
-            const currentVoice = (() => {
-              try {
-                const s = localStorage.getItem('game-settings');
-                const validVoices = ['boy sound','boy simpol','boy with symbol','boy1 sound','girl sound','girl 1','girl oro','men arada','men gold','men tigrina','hp sound','double sound'];
-                const v = s ? JSON.parse(s)?.state?.voice : null;
-                return validVoices.includes(v) ? v : 'boy sound';
-              } catch { return 'boy sound'; }
-            })();
-            mark(5, 'loading');
-            await _dlVoice(currentVoice, (cached, total) => {
-              steps[5] = { ...steps[5], status: 'loading', cached, total };
-              set({ cacheSteps: [...steps] });
-            });
-            mark(5, 'done');
-          }
-
-          set({ initialized: true });
-
-          // Kick off SW caching without blocking
-          (async () => {
-            if (!('serviceWorker' in navigator)) return;
-            try {
-              const reg = await navigator.serviceWorker.ready;
-              if (reg.installing || reg.waiting) {
-                waitForSWReady((cached, total) => {
-                  steps[4] = { ...steps[4], status: 'loading', cached, total };
-                  set({ cacheSteps: [...steps] });
-                }).then(() => {
-                  mark(4, 'done', steps[4].cached);
-                  set({ swReady: true });
-                }).catch(() => {});
-              } else {
-                // SW already active — mark ready immediately
-                set({ swReady: true });
-              }
-            } catch {}
-          })();
-        }
-      } else {
-        // Non-prepaid (postpaid/admin): clear any previous user's cartelas and games, then open immediately
-        // Also download voice sounds into cache so audio plays locally like prepaid users
-        const { dbClear: _dbClear, downloadVoiceSounds } = await import('../services/db');
-        await Promise.all([_dbClear('cartelas'), _dbClear('games')]);
-        set({ user, loading: false, initialized: true });
-
-        // Kick off voice sound caching in the background — don't block login
-        if (user.role !== 'admin') {
-          const validVoices = ['boy sound','boy simpol','boy with symbol','boy1 sound','girl sound','girl 1','girl oro','men arada','men gold','men tigrina','hp sound','double sound'];
-          const currentVoice = (() => {
-            try {
-              const s = localStorage.getItem('game-settings');
-              const v = s ? JSON.parse(s)?.state?.voice : null;
-              return validVoices.includes(v) ? v : 'boy sound';
-            } catch { return 'boy sound'; }
-          })();
-          downloadVoiceSounds(currentVoice).catch(() => {});
-        }
+      // Download voice sounds in the background — don't block login
+      if (user.role !== 'admin' && user.role !== 'agent') {
+        const { downloadVoiceSounds } = await import('../services/db');
+        const currentVoice = (() => {
+          try {
+            const s = localStorage.getItem('game-settings');
+            const v = s ? JSON.parse(s)?.state?.voice : null;
+            return VALID_VOICES.includes(v) ? v : 'boy sound';
+          } catch { return 'boy sound'; }
+        })();
+        downloadVoiceSounds(currentVoice).catch(() => {});
       }
+
+      set({ user, loading: false, initialized: true });
     } catch (err) {
-      set({ loading: false, cacheSteps: [] });
+      set({ loading: false });
       throw err;
     }
   },
-
-  dismissSwReady: () => set({ swReady: false }),
-
-  setNegativeBalance: (val: boolean) => set({ negativeBalance: val }),
-
-  setLastPositiveBalance: (val: number) => set({ lastPositiveBalance: val }),
 
   logout: async () => {
     try { await authApi.logout(); } catch {}
     localStorage.removeItem('access_token');
     localStorage.removeItem('refresh_token');
-    localStorage.removeItem(NEG_BAL_LOCKED_KEY);
-    await Promise.all([
-      dbClear('user'),
-      dbClear('cartelas'),
-      dbClear('games'),
-      dbClear('transactions'),
-      dbClear('syncQueue'),
-    ]);
-    set({ user: null, cacheSteps: [], initialized: false });
+    set({ user: null, initialized: false });
     window.location.href = '/login';
   },
 
-  /** Lightweight balance-only refresh — hits /users/me and updates just the balance field */
+  fetchMe: async (options) => {
+    if (options?.localOnly) {
+      // Online-only: no local cache, just mark initialized
+      set({ initialized: true });
+      return;
+    }
+    try {
+      const res = await api.get('/users/me');
+      const fresh = res.data?.data as User;
+      if (fresh?.id) {
+        applyAssignedVoice(fresh.assignedVoice);
+        set({ user: fresh, initialized: true });
+        return;
+      }
+    } catch (err: any) {
+      if (err?.response?.status) {
+        set({ user: null, initialized: true });
+        return;
+      }
+    }
+    // Network error — keep existing user if any
+    set((state) => ({ initialized: true, user: state.user }));
+  },
+
   refreshBalance: async () => {
     if (!navigator.onLine) return;
     try {
       const res = await api.get('/users/me');
       const fresh = res.data?.data as User;
       if (fresh?.id) {
-        const isLocked = localStorage.getItem('neg_balance_locked') === '1';
-        if (isLocked) { set({ negativeBalance: true }); return; }
-
-        // Server balance is authoritative — no delta math, no pending-cuts projection
         const serverBalance = Number(fresh.balance);
-        console.log(`[balance] refreshBalance server=${serverBalance}`);
-
-        const normalized = { ...fresh, balance: serverBalance };
-        await dbPut('user', normalized, 'me');
-        set((state) => ({ user: state.user ? { ...state.user, balance: serverBalance } : normalized }));
-        applyNegativeBalanceCheck(serverBalance, fresh.paymentType, fresh.role ?? '', get, (p) => set(p as any));
+        set((state) => ({
+          user: state.user ? { ...state.user, balance: serverBalance } : fresh,
+        }));
       }
     } catch {}
   },
@@ -403,90 +151,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     });
   },
 
-  fetchMe: async (options) => {
-    const validVoices = ['boy sound','boy simpol','boy with symbol','boy1 sound','girl sound','girl 1','girl oro','men arada','men gold','men tigrina','hp sound','double sound'];
-
-    /** Apply assignedVoice from user record to gameSettingsStore if not already overridden */
-    function applyAssignedVoice(assignedVoice: string | undefined) {
-      if (!assignedVoice || !validVoices.includes(assignedVoice)) return;
-      const existing = localStorage.getItem('game-settings');
-      const parsed = existing ? (() => { try { return JSON.parse(existing); } catch { return null; } })() : null;
-      if (!parsed?.state?.voice) {
-        localStorage.setItem('game-settings', JSON.stringify({ state: { voice: assignedVoice, autoCallInterval: 5 }, version: 0 }));
-      }
-    }
-
-    if (options?.localOnly) {
-      const cached = await dbGet<User>('user', 'me');
-      if (cached) {
-        const balance = Number(cached.balance ?? 0);
-        set({ user: cached, initialized: true });
-        applyNegativeBalanceCheck(balance, cached.paymentType, cached.role, get, (p) => set(p as any));
-        applyAssignedVoice((cached as any).assignedVoice);
-      } else {
-        set({ user: null, initialized: true });
-      }
-      return;
-    }
-
-    try {
-      const res = await api.get('/users/me');
-      const fresh = res.data?.data as User;
-      if (fresh?.id) {
-        // Never overwrite locked negative IDB balance with server's positive value
-        const isLocked = localStorage.getItem('neg_balance_locked') === '1';
-        if (isLocked) {
-          const idbUser = await dbGet<any>('user', 'me');
-          const displayUser = idbUser ?? { ...fresh, balance: Number(fresh.balance) };
-          set({ user: displayUser, initialized: true, negativeBalance: true });
-          return;
-        }
-
-        const idbUser = await dbGet<any>('user', 'me');
-
-        // Server balance is authoritative — no pending-cuts projection
-        const serverBalance = Number(fresh.balance);
-        console.log(`[balance] fetchMe server=${serverBalance}`);
-
-        const normalized = { ...fresh, balance: serverBalance };
-        await dbPut('user', normalized, 'me');
-        set({ user: normalized, initialized: true });
-        applyNegativeBalanceCheck(serverBalance, fresh.paymentType, fresh.role, get, (p) => set(p as any));
-        applyAssignedVoice((idbUser as any)?.assignedVoice ?? (fresh as any).assignedVoice);
-        return;
-      }
-    } catch (err: any) {
-      if (err?.response?.status) {
-        set({ user: null, initialized: true });
-        return;
-      }
-    }
-    const cached = await dbGet<User>('user', 'me');
-    if (cached) {
-      const balance = Number(cached.balance ?? 0);
-      set({ user: cached, initialized: true });
-      applyNegativeBalanceCheck(balance, cached.paymentType, cached.role, get, (p) => set(p as any));
-      applyAssignedVoice((cached as any).assignedVoice);
-
-      // Server was unreachable — schedule a balance refresh once back online
-      // so prepaid users don't keep seeing a stale IDB balance
-      if (navigator.onLine) {
-        const retryRefresh = () => {
-          get().refreshBalance();
-        };
-        const onOnline = () => {
-          retryRefresh();
-          window.removeEventListener('online', onOnline);
-        };
-        // If already online, retry after a short delay (server may have been temporarily slow)
-        setTimeout(() => {
-          if (navigator.onLine) retryRefresh();
-          else window.addEventListener('online', onOnline);
-        }, 5_000);
-      }
-    } else {
-      set({ user: null, initialized: true });
-    }
-  },
+  dismissSwReady: () => set({ swReady: false }),
+  setNegativeBalance: (val: boolean) => set({ negativeBalance: val }),
+  setLastPositiveBalance: (val: number) => set({ lastPositiveBalance: val }),
 }));
-
