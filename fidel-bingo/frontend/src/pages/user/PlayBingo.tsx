@@ -4,7 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { offlineGameApi } from '../../services/offlineApi';
 import { useAuthStore } from '../../store/authStore';
 import { useGameSettings, THEMES } from '../../store/gameSettingsStore';
-import { dbGet, playCachedSound, playNumberSoundQueued, playNumberSoundAndWait, unlockAudioContext, stopAllAudio } from '../../services/db';
+import { playCachedSound, playNumberSoundQueued, playNumberSoundAndWait, unlockAudioContext, stopAllAudio } from '../../services/db';
 import { setGameSessionActive } from '../../services/sync';
 
 let _userInteracted = false;
@@ -32,15 +32,12 @@ function playSound(name: string) {
   }
   const ext = voice === 'boy sound' ? '.wav' : '.mp3';
   const file = name.includes('.') ? name : `${name}${ext}`;
-  const bypassCache = useAuthStore.getState().user?.paymentType === 'postpaid';
-  playCachedSound(`/sounds/${encodeURIComponent(voice)}/${file}`, volume, bypassCache).catch(() => {});
+  playCachedSound(`/sounds/${encodeURIComponent(voice)}/${file}`, volume).catch(() => {});
 }
 
-// Play a root-level sound (not category-specific), works offline via cache
 function playRootSound(filename: string): Promise<void> {
   if (!_userInteracted) return Promise.resolve();
-  const bypassCache = useAuthStore.getState().user?.paymentType === 'postpaid';
-  return playCachedSound(`/sounds/${filename}`, 1, bypassCache).then(() => {});
+  return playCachedSound(`/sounds/${filename}`, 1).then(() => {});
 }
 
 interface Game {
@@ -76,25 +73,6 @@ export const PlayBingo: React.FC = () => {
   const queryClient = useQueryClient();
 
   const [selectedGameId, setSelectedGameId] = useState<string | null>(searchParams.get('gameId'));
-
-  // When sync converts an offline-xxx game to a real server game,
-  // update the URL and selectedGameId so checks work with the real ID
-  useEffect(() => {
-    const handler = (e: Event) => {
-      const { tempId, realId } = (e as CustomEvent<{ tempId: string; realId: string }>).detail;
-      if (selectedGameId === tempId) {
-        setSelectedGameId(realId);
-        // Update the URL without reloading so the address bar shows the real game ID
-        const url = new URL(window.location.href);
-        url.searchParams.set('gameId', realId);
-        window.history.replaceState({}, '', url.toString());
-        // Refresh the game query so the real game loads
-        queryClient.invalidateQueries({ queryKey: ['games'] });
-      }
-    };
-    window.addEventListener('game-synced', handler);
-    return () => window.removeEventListener('game-synced', handler);
-  }, [selectedGameId, queryClient]);
   const [autoOn, setAutoOn] = useState(false);
   const [speed, setSpeed] = useState(() => {
     const saved = localStorage.getItem('bingo_speed');
@@ -120,20 +98,10 @@ export const PlayBingo: React.FC = () => {
   const [sessionCalledNumbers, setSessionCalledNumbers] = useState<number[]>([]);
   const [winnerInfo, setWinnerInfo] = useState<{ cardNumber: number; amount: number; pattern: string } | null>(null);
   const [showBonusModal, setShowBonusModal] = useState(false);
-  const isOfflineGame = selectedGameId?.startsWith('offline-') ?? false;
 
   const { data: allGames = [], isLoading } = useQuery<Game[]>({
     queryKey: ['games'],
-    queryFn: async () => {
-      if (isOfflineGame && selectedGameId) {
-        const localGame = await dbGet<Game>('games', selectedGameId);
-        return localGame ? [localGame] : [];
-      }
-      return offlineGameApi.list('active');
-    },
-    enabled: !isOfflineGame || Boolean(selectedGameId),
-    // Don't poll during a game — server polling mid-game overwrites IDB calledNumbers
-    // and can cause state mismatches that disrupt the audio/call loop online.
+    queryFn: () => offlineGameApi.list('active'),
     refetchInterval: false,
     refetchOnWindowFocus: false,
   });
@@ -175,22 +143,12 @@ export const PlayBingo: React.FC = () => {
     sessionStorage.setItem(sessionKey, '1');
 
     if (isPageRefresh) {
-      // Fresh page load or browser refresh — always reset called numbers so the
-      // sequence starts from the beginning.
       offlineGameApi.reset(game.id).then(() => setSessionCalledNumbers([])).catch(() => {});
     } else {
-      // Mid-session re-mount (query invalidation, offline→online transition, etc.)
-      // Read directly from IDB — the React Query cache may be stale and show fewer
-      // numbers than what was actually called, causing the board to appear to reset.
-      dbGet<any>('games', game.id).then((freshGame) => {
-        const existing = freshGame?.calledNumbers ?? game.calledNumbers ?? [];
-        setSessionCalledNumbers(existing.length > 0 ? existing : []);
-      }).catch(() => {
-        const existing = game.calledNumbers ?? [];
-        setSessionCalledNumbers(existing.length > 0 ? existing : []);
-      });
+      const existing = game.calledNumbers ?? [];
+      setSessionCalledNumbers(existing.length > 0 ? existing : []);
     }
-    // Pre-cache cartelas for this game so offline check works
+    // Pre-cache cartelas for this game
     offlineGameApi.getCartelas(game.id).catch(() => {});
   }, [game?.id]);
 
@@ -319,7 +277,7 @@ export const PlayBingo: React.FC = () => {
     },
     onSuccess: (response: any) => {
       hardStopAuto(true);
-      if (!isOfflineGame) refreshBalance();
+      refreshBalance();
 
       // Extract bonus info from server response
       console.log('[finishGame] Full response:', response);
@@ -441,8 +399,6 @@ export const PlayBingo: React.FC = () => {
   useEffect(() => () => {
     stopAuto(true);
     setGameSessionActive(false);
-    // Remove the session key on unmount so the next page load for this game
-    // (including after finish → new-game → back) always resets the sequence.
     if (selectedGameId) sessionStorage.removeItem(`bingo_session_${selectedGameId}`);
   }, [stopAuto, selectedGameId]);
   useEffect(() => { if (sessionCalledNumbers.length >= 75 && autoOn) stopAuto(true); }, [sessionCalledNumbers.length, autoOn, stopAuto]);

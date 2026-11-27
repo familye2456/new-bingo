@@ -52,7 +52,6 @@ export const UserLayout: React.FC = () => {
   const { user, logout, swReady, dismissSwReady, refreshBalance } = useAuthStore();
   const [open, setOpen] = useState(false);
   const online = useOnlineStatus();
-  const offlineGameSession = new URLSearchParams(window.location.search).get('gameId')?.startsWith('offline-');
   const initials = (user?.username ?? 'U').slice(0, 2).toUpperCase();
 
   // Voice change prompt state
@@ -98,10 +97,8 @@ export const UserLayout: React.FC = () => {
     setDlState('idle');
   };
 
-  // Keep balance fresh on entry and when returning to the tab.
-  // Always fetch from server when online — prepaid users must not rely on stale IDB balance.
+  // Keep balance fresh on entry and when returning to the tab
   useEffect(() => {
-    if (offlineGameSession) return;
     if (online) refreshBalance();
 
     const onOnline = () => refreshBalance();
@@ -112,7 +109,7 @@ export const UserLayout: React.FC = () => {
       window.removeEventListener('online', onOnline);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [online, offlineGameSession, refreshBalance]);
+  }, [online, refreshBalance]);
 
   // Auto-dismiss the SW ready toast after 6 seconds
   useEffect(() => {
@@ -385,8 +382,8 @@ export const UserLayout: React.FC = () => {
               </svg>
             </span>
             <div className="flex-1">
-              <div className="text-emerald-300 font-semibold text-sm leading-tight">Ready to go offline</div>
-              <div className="text-emerald-500 text-xs mt-0.5">App & data fully cached</div>
+              <div className="text-emerald-300 font-semibold text-sm leading-tight">App cached</div>
+              <div className="text-emerald-500 text-xs mt-0.5">Sounds & assets ready</div>
             </div>
             <button
               onClick={dismissSwReady}

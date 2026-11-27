@@ -1,10 +1,10 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { offlineUserApi, offlineGameApi, prefetchGlobalSequence } from '../../services/offlineApi';
+import { offlineUserApi, offlineGameApi } from '../../services/offlineApi';
 import { useGameSettings } from '../../store/gameSettingsStore';
 import { useAuthStore } from '../../store/authStore';
-import { playCachedSound, isVoiceFullyCached } from '../../services/db';
+import { playCachedSound } from '../../services/db';
 
 let _userInteracted = false;
 if (typeof window !== 'undefined') {
@@ -19,15 +19,12 @@ function playSound(name: string) {
   const category = useGameSettings.getState().voice;
   const ext = category === 'boy sound' ? '.wav' : '.mp3';
   const file = name.includes('.') ? name : `${name}${ext}`;
-  const bypassCache = useAuthStore.getState().user?.paymentType === 'postpaid';
-  playCachedSound(`/sounds/${encodeURIComponent(category)}/${file}`, 1, bypassCache).catch(() => {});
+  playCachedSound(`/sounds/${encodeURIComponent(category)}/${file}`, 1).catch(() => {});
 }
 
-// Play a root-level sound (not category-specific), works offline via cache
 function playRootSound(filename: string): Promise<void> {
   if (!_userInteracted) return Promise.resolve();
-  const bypassCache = useAuthStore.getState().user?.paymentType === 'postpaid';
-  return playCachedSound(`/sounds/${filename}`, 1, bypassCache).then(() => {});
+  return playCachedSound(`/sounds/${filename}`, 1).then(() => {});
 }
 
 interface CartelaRecord {
@@ -74,7 +71,7 @@ export const NewGame: React.FC = () => {
   const queryClient = useQueryClient();
   const { voice, theme: themeName } = useGameSettings();
   const isDark = themeName === 'dark';
-  const { user, refreshBalance, negativeBalance } = useAuthStore();
+  const { user, refreshBalance } = useAuthStore();
   const voiceRef = useRef(voice);
   useEffect(() => { voiceRef.current = voice; }, [voice]);
 
@@ -87,23 +84,11 @@ export const NewGame: React.FC = () => {
   const [showQuickAdd, setShowQuickAdd] = useState(false);
   const [quickAddValue, setQuickAddValue] = useState('');
   const quickAddRef = useRef<HTMLInputElement>(null);
-  const [voiceCached, setVoiceCached] = useState(true); // optimistic
-
-  useEffect(() => {
-    if (!navigator.onLine) {
-      isVoiceFullyCached(voice).then(setVoiceCached);
-    } else {
-      setVoiceCached(true);
-    }
-  }, [voice]);
 
   // Persist whenever any selection changes
   useEffect(() => { savePrefs(bet, pattern, selectedIds, houseCut); }, [bet, pattern, selectedIds, houseCut]);
 
-  // Pre-fetch the server's GlobalSequence into IDB as soon as this page loads.
-  // This ensures:
-  // 1. Admin WinDetector can predict the winner before the game is created
-  // 2. Offline game creation uses the same sequence the server will assign
+  // Pre-fetch the server's GlobalSequence so admin WinDetector can predict the winner
   useEffect(() => {
     if (user?.id) prefetchGlobalSequence(user.id).catch(() => {});
   }, [user?.id]);
@@ -113,16 +98,14 @@ export const NewGame: React.FC = () => {
     queryFn: () => offlineUserApi.myCartelas(),
   });
 
-  // Calculate derived values 
   const houseCutValid = typeof houseCut === 'number' && houseCut >= 10 && houseCut <= 45;
   const totalCost = houseCutValid ? Math.ceil(bet * selectedIds.size * (houseCut as number) / 100) : 0;
   const currentBalance = Number(user?.balance ?? 0);
-  const hasEnoughBalance = user?.paymentType === 'postpaid' || (currentBalance > 0 && currentBalance >= totalCost);
-  
-  // Calculate canStart using useMemo to avoid initialization errors
+  const hasEnoughBalance = currentBalance > 0 && currentBalance >= totalCost;
+
   const canStart = useMemo(() => {
-    return selectedIds.size >= MIN_CARTELAS && houseCutValid && voiceCached && !negativeBalance && hasEnoughBalance;
-  }, [selectedIds.size, houseCutValid, voiceCached, negativeBalance, hasEnoughBalance]);
+    return selectedIds.size >= MIN_CARTELAS && houseCutValid && hasEnoughBalance;
+  }, [selectedIds.size, houseCutValid, hasEnoughBalance]);
 
   const createMutation = useMutation({
     mutationFn: () => {
@@ -238,7 +221,7 @@ export const NewGame: React.FC = () => {
   
   const totalPrize = bet * selectedIds.size;
 
-  // Sync indicator — listens for sync-start / sync-end events from sync.ts
+  // Sync indicator — listens for sync-start / sync-end events
   const [syncing, setSyncing] = React.useState(false);
   React.useEffect(() => {
     const onStart = () => setSyncing(true);
@@ -372,14 +355,10 @@ export const NewGame: React.FC = () => {
                 </svg>
                 Start Game ({selectedIds.size} cards)
               </>
-            ) : negativeBalance ? (
-              <>🔒 Account Locked</>
             ) : !hasEnoughBalance ? (
               <>⚠ Insufficient Balance</>
             ) : !houseCutValid ? (
               <>⚙️ Set house %</>
-            ) : !voiceCached ? (
-              <>⬇ Download sounds first</>
             ) : (
               <>Select {MIN_CARTELAS - selectedIds.size} more cards</>
             )}
@@ -398,13 +377,7 @@ export const NewGame: React.FC = () => {
               })()}
             </div>
           )}
-          {!createMutation.isError && negativeBalance && (
-            <div className="px-3 py-2 rounded-xl text-xs font-medium"
-              style={{ background: 'rgba(239,68,68,0.12)', border: '1px solid rgba(239,68,68,0.3)', color: '#f87171' }}>
-              🔒 Negative balance. Contact admin.
-            </div>
-          )}
-          {!createMutation.isError && !negativeBalance && !hasEnoughBalance && selectedIds.size >= MIN_CARTELAS && houseCutValid && (
+          {!createMutation.isError && !hasEnoughBalance && selectedIds.size >= MIN_CARTELAS && houseCutValid && (
             <div className="px-3 py-2 rounded-xl text-xs font-medium"
               style={{ background: 'rgba(251,191,36,0.08)', border: '1px solid rgba(251,191,36,0.25)', color: '#fbbf24' }}>
               ⚠ Balance ({currentBalance.toFixed(0)}) &lt; house cut ({totalCost.toFixed(0)}) Birr.

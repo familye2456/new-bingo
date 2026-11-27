@@ -196,211 +196,14 @@ const Splash: React.FC = () => (
 );
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode; adminOnly?: boolean }> = ({ children, adminOnly }) => {
-  const { user, initialized, cacheSteps, negativeBalance, lastPositiveBalance } = useAuthStore();
-  const [showRestoredBanner, setShowRestoredBanner] = React.useState(false);
+  const { user, initialized } = useAuthStore();
 
-  // Listen for recovery event from sync.ts
-  React.useEffect(() => {
-    const handler = () => {
-      setShowRestoredBanner(true);
-      setTimeout(() => setShowRestoredBanner(false), 6000);
-    };
-    window.addEventListener('balance-restored', handler);
-    return () => window.removeEventListener('balance-restored', handler);
-  }, []);
-
-  // Still bootstrapping — show splash instead of blank white screen
   if (!initialized && !user) return <Splash />;
-
-  // Logged in but cache download in progress — show blocking screen
-  if (!initialized && user) {
-    const total = cacheSteps.length;
-    const done = cacheSteps.filter(s => s.status === 'done' || s.status === 'skipped').length;
-    const pct = total > 0 ? Math.round((done / total) * 100) : 0;
-
-    return (
-      <div className="min-h-screen flex items-center justify-center px-6"
-        style={{ background: '#0a1220' }}>
-        <div className="w-full max-w-xs">
-          {/* Logo */}
-          <div className="flex flex-col items-center mb-8">
-            <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-yellow-400 to-orange-500 flex items-center justify-center mb-4 shadow-lg overflow-hidden"
-              style={{ boxShadow: '0 0 32px rgba(251,191,36,0.3)' }}>
-              <img src="/icons/logo.png" alt="Fidel Bingo" className="w-full h-full object-contain" />
-            </div>
-            <p className="text-white font-bold text-lg">Fidel Bingo</p>
-            <p className="text-gray-500 text-xs mt-1">Preparing offline mode…</p>
-          </div>
-
-          {/* Overall progress bar */}
-          <div className="mb-6">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-xs text-gray-500">Downloading</span>
-              <span className="text-xs font-bold text-yellow-400">{pct}%</span>
-            </div>
-            <div className="h-2 rounded-full overflow-hidden" style={{ background: 'rgba(255,255,255,0.08)' }}>
-              <div
-                className="h-full rounded-full transition-all duration-500"
-                style={{
-                  width: `${pct}%`,
-                  background: 'linear-gradient(90deg, #f59e0b, #fbbf24)',
-                  boxShadow: pct > 0 ? '0 0 8px rgba(251,191,36,0.5)' : 'none',
-                }}
-              />
-            </div>
-          </div>
-
-          {/* Step list */}
-          <div className="space-y-2">
-            {cacheSteps.map((step) => {
-              const isDone    = step.status === 'done' || step.status === 'skipped';
-              const isLoading = step.status === 'loading';
-              return (
-                <div key={step.label} className="rounded-xl overflow-hidden transition-all duration-300">
-                  <div
-                    className="flex items-center gap-3 px-4 py-3"
-                    style={{
-                      background: isDone
-                        ? 'rgba(34,197,94,0.08)'
-                        : isLoading
-                        ? 'rgba(251,191,36,0.08)'
-                        : 'rgba(255,255,255,0.04)',
-                      borderTop: isDone ? '1px solid rgba(34,197,94,0.2)' : isLoading ? '1px solid rgba(251,191,36,0.2)' : '1px solid rgba(255,255,255,0.06)',
-                      borderLeft: isDone ? '1px solid rgba(34,197,94,0.2)' : isLoading ? '1px solid rgba(251,191,36,0.2)' : '1px solid rgba(255,255,255,0.06)',
-                      borderRight: isDone ? '1px solid rgba(34,197,94,0.2)' : isLoading ? '1px solid rgba(251,191,36,0.2)' : '1px solid rgba(255,255,255,0.06)',
-                      borderBottom: isLoading && step.cached !== undefined ? 'none' : isDone ? '1px solid rgba(34,197,94,0.2)' : isLoading ? '1px solid rgba(251,191,36,0.2)' : '1px solid rgba(255,255,255,0.06)',
-                      borderRadius: isLoading && step.cached !== undefined ? '12px 12px 0 0' : '12px',
-                    }}>
-                    {/* Icon */}
-                    <div className="w-5 h-5 shrink-0 flex items-center justify-center">
-                      {isDone ? (
-                        <svg className="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
-                        </svg>
-                      ) : isLoading ? (
-                        <div className="w-4 h-4 rounded-full border-2 border-yellow-400/30 border-t-yellow-400 animate-spin" />
-                      ) : (
-                        <div className="w-2 h-2 rounded-full bg-gray-700" />
-                      )}
-                    </div>
-                    {/* Label */}
-                    <span className={`text-sm font-medium flex-1 ${
-                      isDone    ? 'text-emerald-400' :
-                      isLoading ? 'text-yellow-400' :
-                      'text-gray-600'
-                    }`}>{step.label}</span>
-                    {/* Status / count */}
-                    {isLoading && step.cached === undefined && <span className="text-[10px] text-yellow-500 animate-pulse">Loading…</span>}
-                    {isLoading && step.cached !== undefined && (
-                      <span className="text-[10px] font-bold text-yellow-400">{step.cached} files</span>
-                    )}
-                    {isDone && step.count !== undefined && step.count > 1 && (
-                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full"
-                        style={{ background: 'rgba(34,197,94,0.15)', color: '#4ade80' }}>
-                        {step.count}
-                      </span>
-                    )}
-                    {isDone && (step.count === undefined || step.count <= 1) && (
-                      <span className="text-[10px] text-emerald-500">✓</span>
-                    )}
-                  </div>
-                  {/* SW sub-progress bar */}
-                  {isLoading && step.cached !== undefined && (
-                    <div className="h-1.5"
-                      style={{ background: 'rgba(251,191,36,0.1)', border: '1px solid rgba(251,191,36,0.2)', borderTop: 'none', borderRadius: '0 0 12px 12px' }}>
-                      <div className="h-full rounded-b-xl transition-all duration-500"
-                        style={{
-                          width: step.total ? `${Math.min(100, Math.round((step.cached / step.total) * 100))}%` : '100%',
-                          background: 'linear-gradient(90deg,#f59e0b,#fbbf24)',
-                          animation: !step.total ? 'pulse 1.5s infinite' : undefined,
-                        }} />
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </div>
-    );
-  }
-
   if (!user) return <Navigate to="/login" replace />;
   if (adminOnly && user.role !== 'admin' && user.role !== 'agent') return <Navigate to="/dashboard" replace />;
   if (!adminOnly && (user.role === 'admin' || user.role === 'agent')) return <Navigate to="/admin" replace />;
 
-  // Block prepaid players with negative balance — must top up before continuing
-  if (negativeBalance && !adminOnly && user.role === 'player' && user.paymentType === 'prepaid') {
-    return (
-      <div className="min-h-screen flex items-center justify-center px-6" style={{ background: '#0a1220' }}>
-        <div className="w-full max-w-xs text-center">
-          {/* Icon */}
-          <div className="w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-6"
-            style={{ background: 'rgba(239,68,68,0.15)', border: '1px solid rgba(239,68,68,0.3)' }}>
-            <svg className="w-8 h-8 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
-                d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
-            </svg>
-          </div>
-
-          <p className="text-white font-bold text-xl mb-1">Account Locked</p>
-          <p className="text-gray-500 text-sm mb-6">Your balance went negative. All features are disabled until your admin tops up your account.</p>
-
-          {/* Balance info */}
-          <div className="rounded-2xl px-5 py-4 mb-4 space-y-3"
-            style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)' }}>
-            <div className="flex items-center justify-between">
-              <span className="text-xs text-gray-500">Current balance</span>
-              <span className="text-red-400 font-bold text-base">{Number(user.balance ?? 0).toFixed(0)} Birr</span>
-            </div>
-            {lastPositiveBalance !== null && (
-              <div className="flex items-center justify-between border-t border-white/5 pt-3">
-                <span className="text-xs text-gray-500">Last positive balance</span>
-                <span className="text-emerald-400 font-semibold text-sm">{lastPositiveBalance.toFixed(0)} Birr</span>
-              </div>
-            )}
-          </div>
-
-          {/* Contact admin */}
-          <div className="rounded-2xl px-5 py-4 mb-6 text-left"
-            style={{ background: 'rgba(251,191,36,0.06)', border: '1px solid rgba(251,191,36,0.2)' }}>
-            <p className="text-yellow-400 text-xs font-semibold mb-3 uppercase tracking-wide">Contact Admin</p>
-            <a href="tel:+251911234567"
-              className="flex items-center gap-3 text-white text-sm font-medium hover:text-yellow-400 transition-colors">
-              <svg className="w-4 h-4 text-yellow-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
-                  d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.948V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
-              </svg>
-              +251 911 234 567
-            </a>
-          </div>
-
-          <p className="text-xs text-gray-600">Checking for updates every 15 seconds…</p>
-          <div className="flex items-center justify-center gap-1.5 mt-2">
-            <div className="w-1.5 h-1.5 rounded-full bg-yellow-400 animate-bounce" style={{ animationDelay: '0ms' }} />
-            <div className="w-1.5 h-1.5 rounded-full bg-yellow-400 animate-bounce" style={{ animationDelay: '150ms' }} />
-            <div className="w-1.5 h-1.5 rounded-full bg-yellow-400 animate-bounce" style={{ animationDelay: '300ms' }} />
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <>
-      {/* Restored banner — shown briefly after admin resolves the negative balance */}
-      {showRestoredBanner && (
-        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 px-5 py-3 rounded-2xl shadow-lg flex items-center gap-3 text-sm font-medium text-white"
-          style={{ background: 'rgba(16,185,129,0.95)', backdropFilter: 'blur(12px)' }}>
-          <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-          </svg>
-          Balance restored — insufficient funds were cleared. You can play again.
-        </div>
-      )}
-      {children}
-    </>
-  );
+  return <>{children}</>;
 };
 
 // Inner component — lives inside QueryClientProvider so useQueryClient works
@@ -415,9 +218,8 @@ const AppRoutes: React.FC = () => {
   const checkVersion = React.useCallback(async () => {
     try {
       if (!navigator.onLine) return false;
-      if (new URLSearchParams(window.location.search).get('gameId')?.startsWith('offline-')) return false;
       if (Date.now() < versionRetryAfter) return false;
-      
+
       const response = await fetch(
         `${(import.meta.env.VITE_API_URL || 'https://fidel-bingo.onrender.com/api')}/version`,
         { cache: 'no-store' }
@@ -455,15 +257,14 @@ const AppRoutes: React.FC = () => {
     fetchedRef.current = true;
     
     const initialize = async () => {
-      const offlineGameSession = new URLSearchParams(window.location.search).get('gameId')?.startsWith('offline-');
       const needsUpdate = await checkVersion();
-      
+
       if (!needsUpdate) {
-        fetchMe({ localOnly: offlineGameSession });
+        fetchMe();
         const token = localStorage.getItem('access_token');
-        if (token && !offlineGameSession) getSocket(token);
-        if (!offlineGameSession) import('./services/sync').then(({ startPeriodicSync }) => startPeriodicSync());
-        if (navigator.onLine && !offlineGameSession) {
+        if (token) getSocket(token);
+        import('./services/sync').then(({ startPeriodicSync }) => startPeriodicSync());
+        if (navigator.onLine) {
           import('./services/sync').then(({ syncWhenOnline }) => setTimeout(syncWhenOnline, 2000));
         }
       }
@@ -477,8 +278,6 @@ const AppRoutes: React.FC = () => {
         });
       }
 
-
-      
       setVersionChecked(true);
     };
     
@@ -488,38 +287,21 @@ const AppRoutes: React.FC = () => {
   // Continuous version checking every 30 seconds — stops once update is triggered
   useEffect(() => {
     if (updateRequired) return;
-    if (new URLSearchParams(window.location.search).get('gameId')?.startsWith('offline-')) return;
-    const interval = setInterval(() => {
-      checkVersion();
-    }, 30_000);
+    const interval = setInterval(() => { checkVersion(); }, 30_000);
     return () => clearInterval(interval);
   }, [checkVersion, updateRequired]);
 
   // Keep Render backend alive — ping /health every 10 min to prevent cold starts
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get('gameId')?.startsWith('offline-')) return;
-    const BACKEND = (import.meta.env.VITE_API_URL || 'https://fidel-bingo.onrender.com/api')
-      .replace('/api', '');
+    const BACKEND = (import.meta.env.VITE_API_URL || 'https://fidel-bingo.onrender.com/api').replace('/api', '');
     const ping = () => fetch(`${BACKEND}/health`, { method: 'GET' }).catch(() => {});
     ping();
     const id = setInterval(ping, 10 * 60 * 1000);
     return () => clearInterval(id);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // When sync.ts finishes flushing + refreshing cache, invalidate all queries.
-  // Skip the ['games'] query while an active game session is running — invalidating
-  // it mid-game causes the game object to reload, which triggers the resetGameRef
-  // effect in PlayBingo and wipes sessionCalledNumbers.
   useEffect(() => {
-    const handler = async () => {
-      const { isGameSessionActive } = await import('./services/sync');
-      if (isGameSessionActive()) {
-        // Only refresh non-game data (balance, cartelas, etc.) during an active session
-        qc.invalidateQueries({ predicate: (q) => q.queryKey[0] !== 'games' });
-      } else {
-        qc.invalidateQueries();
-      }
-    };
+    const handler = () => { qc.invalidateQueries(); };
     window.addEventListener('cache-refreshed', handler);
     return () => window.removeEventListener('cache-refreshed', handler);
   }, [qc]); // eslint-disable-line react-hooks/exhaustive-deps

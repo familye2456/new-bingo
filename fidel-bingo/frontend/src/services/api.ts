@@ -54,10 +54,6 @@ api.interceptors.response.use(
         if (refreshErr?.response?.status === 401) {
           localStorage.removeItem('access_token');
           localStorage.removeItem('refresh_token');
-          // Clear stale game/cartela data so next user doesn't see previous user's data
-          import('./db').then(({ dbClear }) => {
-            Promise.all([dbClear('games'), dbClear('cartelas'), dbClear('user'), dbClear('transactions')]);
-          });
           const path = window.location.pathname;
           if (!path.includes('/login')) {
             window.location.href = '/login';
@@ -70,9 +66,6 @@ api.interceptors.response.use(
     if (error.response?.status === 403 && error.response?.data?.error?.code === 'ACCOUNT_BLOCKED') {
       localStorage.removeItem('access_token');
       localStorage.removeItem('refresh_token');
-      import('./db').then(({ dbClear }) => {
-        Promise.all([dbClear('games'), dbClear('cartelas'), dbClear('user'), dbClear('transactions')]);
-      });
       window.location.href = '/login?blocked=1';
       return Promise.reject(error);
     }

@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { offlineUserApi } from '../../services/offlineApi';
 import { api, userApi } from '../../services/api';
-import { dbDelete, dbPut } from '../../services/db';
 import { useAuthStore } from '../../store/authStore';
 
 const COLS = ['B', 'I', 'N', 'G', 'O'];
@@ -192,8 +191,6 @@ export const MyCartelas: React.FC = () => {
     mutationFn: ({ numbers, cardNumber }: { numbers: number[]; cardNumber: number }) =>
       api.post('/cartelas/generate', { numbers, cardNumber }),
     onSuccess: async (res) => {
-      const created = res?.data?.data;
-      if (created) await dbPut('cartelas', created);
       invalidate(); setShowCreate(false); setMutError('');
     },
     onError: (e: any) => setMutError(e?.response?.data?.error?.message ?? 'Failed to create'),
@@ -203,8 +200,6 @@ export const MyCartelas: React.FC = () => {
     mutationFn: ({ id, numbers, cardNumber }: { id: string; numbers: number[]; cardNumber: number }) =>
       userApi.updateCartela(id, { numbers, cardNumber }),
     onSuccess: async (res, vars) => {
-      const updated = res?.data?.data;
-      if (updated) await dbPut('cartelas', updated);
       invalidate(); setEditCartela(null); setMutError('');
     },
     onError: (e: any) => setMutError(e?.response?.data?.error?.message ?? 'Failed to update'),
@@ -213,8 +208,6 @@ export const MyCartelas: React.FC = () => {
   const deleteMutation = useMutation({
     mutationFn: (id: string) => userApi.deleteCartela(id),
     onSuccess: async (_, id) => {
-      // Remove from IndexedDB immediately so offline reads don't show stale data
-      await dbDelete('cartelas', id);
       invalidate();
     },
   });
