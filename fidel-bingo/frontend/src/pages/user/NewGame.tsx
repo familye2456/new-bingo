@@ -88,11 +88,6 @@ export const NewGame: React.FC = () => {
   // Persist whenever any selection changes
   useEffect(() => { savePrefs(bet, pattern, selectedIds, houseCut); }, [bet, pattern, selectedIds, houseCut]);
 
-  // Pre-fetch the server's GlobalSequence so admin WinDetector can predict the winner
-  useEffect(() => {
-    if (user?.id) prefetchGlobalSequence(user.id).catch(() => {});
-  }, [user?.id]);
-
   const { data: cartelas = [], isLoading } = useQuery<CartelaRecord[]>({
     queryKey: ['my-cartelas', user?.id],
     queryFn: () => offlineUserApi.myCartelas(),
