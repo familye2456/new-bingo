@@ -1,9 +1,12 @@
 /**
- * Online-only API wrapper.
- * All operations go directly to the server. No IndexedDB fallback, no offline queue.
+ * Online-first API wrapper.
+ * Game number sequences are cached in IDB after game creation so that
+ * callNumber reads locally (no server round-trip per call) and fires a
+ * background POST to keep the server in sync.
  */
 import { api } from './api';
 import { useAuthStore } from '../store/authStore';
+import { saveGameSequence, getGameSequence, advanceGameSequence, deleteGameSequence } from './db';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -69,6 +72,11 @@ export const offlineGameApi = {
   create: async (data: { cartelaIds: string[]; betAmountPerCartela: number; winPattern?: string; housePercentage?: number }) => {
     const res = await api.post('/games', data);
     const game = res.data?.data?.data ?? res.data?.data ?? res.data;
+    // Cache the sequence in IDB so callNumber can read locally
+    if (game?.id && Array.isArray(game.numberSequence) && game.numberSequence.length === 75) {
+      const calledCount = (game.calledNumbers ?? []).length;
+      await saveGameSequence(game.id, game.numberSequence, calledCount);
+    }
     // Refresh balance after game creation
     useAuthStore.getState().refreshBalance();
     return { data: { data: game } };
@@ -80,17 +88,47 @@ export const offlineGameApi = {
   },
 
   callNumber: async (gameId: string): Promise<any> => {
-    return api.post(`/games/${gameId}/call`);
+    // ── Local-first: read next number from IDB sequence ──────────────────────
+    const cached = await getGameSequence(gameId);
+    if (cached && cached.calledCount < 75) {
+      const number = cached.sequence[cached.calledCount];
+      const remaining = 75 - (cached.calledCount + 1);
+
+      // Advance local counter immediately so the next call returns the right number
+      await advanceGameSequence(gameId);
+
+      // Fire-and-forget POST to keep server in sync — don't wait for it
+      api.post(`/games/${gameId}/call`).catch(() => {});
+
+      // Return in the same shape the server would
+      return { data: { data: { number, remaining } } };
+    }
+
+    // ── Fallback: no local cache — go to server and cache the sequence ────────
+    const res = await api.post(`/games/${gameId}/call`);
+    const data = res.data?.data ?? res.data;
+
+    // If server returned the game object (with numberSequence), cache it now
+    if (data?.numberSequence?.length === 75) {
+      const calledCount = (data.calledNumbers ?? []).length;
+      await saveGameSequence(gameId, data.numberSequence, calledCount);
+    }
+
+    return res;
   },
 
   finish: async (gameId: string): Promise<any> => {
     const res = await api.post(`/games/${gameId}/finish`);
+    // Clear cached sequence — game is over
+    await deleteGameSequence(gameId);
     useAuthStore.getState().refreshBalance();
     return res;
   },
 
   reset: async (gameId: string): Promise<void> => {
     await api.post(`/games/${gameId}/reset`);
+    // Clear cached sequence — game resets to zero, fetch fresh on next call
+    await deleteGameSequence(gameId);
   },
 
   claimBingo: async (gameId: string, cartelaId: string): Promise<any> => {

@@ -27,7 +27,7 @@ export interface FinishGameResult {
   game: Game;
   /** Card number of the randomly selected bonus cartela (null if no bonus) */
   bonusCardNumber: number | null;
-  /** Bet amount credited as bonus (null if no bonus) */
+  /** 50% of the bet amount credited as bonus (null if no bonus) */
   bonusAmount: number | null;
 }
 
@@ -537,7 +537,8 @@ export class GameService {
         // Pick one at random from the game's cartelas
         const picked = eligible[Math.floor(Math.random() * eligible.length)];
         bonusCardNumber = picked.cardNumber ?? null;
-        bonusAmount = Number(game.betAmount);
+        // Credit only 50% of the cartela price as the free-cartela bonus
+        bonusAmount = Math.floor(Number(game.betAmount) * 0.5);
         logger.info('Bonus cartela picked', { bonusCardNumber, bonusAmount });
       }
     }

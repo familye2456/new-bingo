@@ -21,11 +21,11 @@ export const AppDataSource = new DataSource({
   connectTimeoutMS: 30000,
   extra: {
     max: 10,
-    min: 0,                          // don't hold idle connections on free tier
-    idleTimeoutMillis: 10000,        // release idle connections faster
-    connectionTimeoutMillis: 30000,  // allow more time for cold-start wakeup
-    statement_timeout: 60000,
-    keepAlive: true,                 // detect stale connections
+    min: 2,                          // keep 2 warm connections to absorb burst traffic
+    idleTimeoutMillis: 30000,        // hold idle connections longer to avoid cold-reconnect storms
+    connectionTimeoutMillis: 30000,  // wait up to 30 s for a slot (cold-start wakeup on free tier)
+    statement_timeout: 30000,        // cut long queries at 30 s (was 60 s — query cost reduced)
+    keepAlive: true,                 // detect stale TCP connections
     keepAliveInitialDelayMillis: 10000,
   },
   entities: [User, Game, Cartela, UserCartela, GameCartela, Transaction, Account, AuditLog, RefreshToken, GlobalSequence],

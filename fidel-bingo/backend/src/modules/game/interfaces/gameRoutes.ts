@@ -12,24 +12,41 @@ const router = Router();
 router.use(authenticate);
 
 // Games the current user participated in (via userId on game_cartelas)
+// Paginated: ?page=1&limit=20 (max 50 per page)
 router.get('/mine', async (req: AuthRequest, res: Response) => {
   const gcRepo = AppDataSource.getRepository(GameCartela);
   const gameRepo = AppDataSource.getRepository(Game);
 
-  // Find all game entries for this user directly by userId
-  const gameCartelas = await gcRepo
+  const page = Math.max(1, parseInt(req.query.page as string) || 1);
+  const limit = Math.min(50, Math.max(1, parseInt(req.query.limit as string) || 20));
+  const offset = (page - 1) * limit;
+
+  // Find all game IDs for this user, paginated, ordered newest first
+  const [gameCartelas, totalCartelas] = await gcRepo
     .createQueryBuilder('gc')
     .where('gc.userId = :userId', { userId: req.user!.id })
     .select(['gc.gameId', 'gc.betAmount', 'gc.joinedAt'])
-    .getMany();
+    .orderBy('gc.joinedAt', 'DESC')
+    .skip(offset)
+    .take(limit)
+    .getManyAndCount();
 
-  if (gameCartelas.length === 0) return res.json({ success: true, data: [] });
+  if (gameCartelas.length === 0) {
+    return res.json({ success: true, data: [], pagination: { page, limit, total: totalCartelas, pages: Math.ceil(totalCartelas / limit) } });
+  }
 
   const gameIds = [...new Set(gameCartelas.map((gc) => gc.gameId))];
+  // Narrow the select: exclude large array columns (numberSequence, previousSequence, calledNumbers)
   const games = await gameRepo
     .createQueryBuilder('g')
     .leftJoin('g.creator', 'creator')
-    .addSelect('creator.username')
+    .select([
+      'g.id', 'g.gameNumber', 'g.status', 'g.gameType',
+      'g.betAmount', 'g.housePercentage', 'g.totalBets', 'g.prizePool', 'g.houseCut',
+      'g.winnerIds', 'g.playerCount', 'g.cartelaCount', 'g.winPattern',
+      'g.startedAt', 'g.finishedAt', 'g.createdAt', 'g.creatorId',
+      'creator.username',
+    ])
     .where('g.id IN (:...gameIds)', { gameIds })
     .orderBy('g.createdAt', 'DESC')
     .getMany();
@@ -45,7 +62,11 @@ router.get('/mine', async (req: AuthRequest, res: Response) => {
     createdByUsername: g.creator?.username ?? null,
   }));
 
-  res.json({ success: true, data });
+  res.json({
+    success: true,
+    data,
+    pagination: { page, limit, total: totalCartelas, pages: Math.ceil(totalCartelas / limit) },
+  });
 });
 
 router.get('/', listGames);

@@ -1,10 +1,71 @@
 /**
  * Audio helpers and sound caching.
- * IndexedDB game/user stores have been removed — the app is online-only.
- * No-op stubs are provided for any imports that still reference old IDB functions.
+ * A lightweight IDB store (`gameSequences`) is used to cache the number sequence
+ * per game so callNumber reads locally instead of hitting the server each time.
  */
+import { openDB, IDBPDatabase } from 'idb';
 
-// ── No-op IDB stubs (kept so other files compile without changes) ─────────────
+// ── Lightweight IDB for game sequence cache ───────────────────────────────────
+
+const SEQ_DB_NAME  = 'fidel-seq';
+const SEQ_DB_VER   = 1;
+
+let _seqDb: IDBPDatabase | null = null;
+
+async function getSeqDB(): Promise<IDBPDatabase> {
+  if (_seqDb) return _seqDb;
+  _seqDb = await openDB(SEQ_DB_NAME, SEQ_DB_VER, {
+    upgrade(db) {
+      // gameSequences: { gameId, sequence: number[], calledCount: number }
+      if (!db.objectStoreNames.contains('gameSequences')) {
+        db.createObjectStore('gameSequences', { keyPath: 'gameId' });
+      }
+    },
+  });
+  return _seqDb;
+}
+
+/** Persist a game's full 75-number sequence to IDB. */
+export async function saveGameSequence(gameId: string, sequence: number[], calledCount = 0): Promise<void> {
+  try {
+    const db = await getSeqDB();
+    await db.put('gameSequences', { gameId, sequence, calledCount });
+  } catch { /* non-critical — server is fallback */ }
+}
+
+/** Read the cached sequence for a game. Returns null if not cached. */
+export async function getGameSequence(gameId: string): Promise<{ sequence: number[]; calledCount: number } | null> {
+  try {
+    const db = await getSeqDB();
+    const row = await db.get('gameSequences', gameId);
+    if (row && Array.isArray(row.sequence) && row.sequence.length === 75) return row;
+  } catch {}
+  return null;
+}
+
+/** Advance the local calledCount (after a successful server call). */
+export async function advanceGameSequence(gameId: string): Promise<void> {
+  try {
+    const db = await getSeqDB();
+    const row = await db.get('gameSequences', gameId);
+    if (row) {
+      row.calledCount = (row.calledCount ?? 0) + 1;
+      await db.put('gameSequences', row);
+    }
+  } catch {}
+}
+
+/** Delete a game's cached sequence (on finish/reset). */
+export async function deleteGameSequence(gameId: string): Promise<void> {
+  try {
+    const db = await getSeqDB();
+    await db.delete('gameSequences', gameId);
+  } catch {}
+}
+
+// ── No-op stubs (kept so other files compile without changes) ─────────────────
+
+// ── No-op stubs (kept so other files compile without changes) ─────────────────
 
 export async function dbGet<T>(_store: string, _key: IDBValidKey): Promise<T | undefined> {
   return undefined;

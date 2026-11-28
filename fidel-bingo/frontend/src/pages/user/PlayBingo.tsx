@@ -137,15 +137,31 @@ export const PlayBingo: React.FC = () => {
     setGameSessionActive(true);
 
     // Detect a true page refresh: sessionStorage key is absent on fresh page load/refresh
-    // but present when the component re-mounts due to in-session query invalidations.
+    // but present when the component re-mounts due to React navigation or query invalidations.
+    // Note: sessionStorage survives in-page navigation but is cleared by the browser on a
+    // hard refresh or tab close, so this check correctly identifies true page reloads.
     const sessionKey = `bingo_session_${game.id}`;
     const isPageRefresh = !sessionStorage.getItem(sessionKey);
     sessionStorage.setItem(sessionKey, '1');
 
-    if (isPageRefresh) {
-      offlineGameApi.reset(game.id).then(() => setSessionCalledNumbers([])).catch(() => {});
+    const existing = game.calledNumbers ?? [];
+
+    if (isPageRefresh && existing.length === 0) {
+      // True page refresh AND no numbers called yet — try IDB cache first, then reset
+      import('../../services/db').then(async ({ getGameSequence }) => {
+        const cached = await getGameSequence(game.id);
+        if (cached && cached.calledCount > 0) {
+          // Restore from IDB — user refreshed mid-game, don't lose progress
+          setSessionCalledNumbers(cached.sequence.slice(0, cached.calledCount));
+        } else {
+          offlineGameApi.reset(game.id).then(() => setSessionCalledNumbers([])).catch(() => {});
+        }
+      }).catch(() => {
+        offlineGameApi.reset(game.id).then(() => setSessionCalledNumbers([])).catch(() => {});
+      });
     } else {
-      const existing = game.calledNumbers ?? [];
+      // Either not a page refresh (in-session remount) OR numbers were already called.
+      // In both cases, resume from whatever the server already has — never reset.
       setSessionCalledNumbers(existing.length > 0 ? existing : []);
     }
     // Pre-cache cartelas for this game
@@ -399,8 +415,11 @@ export const PlayBingo: React.FC = () => {
   useEffect(() => () => {
     stopAuto(true);
     setGameSessionActive(false);
-    if (selectedGameId) sessionStorage.removeItem(`bingo_session_${selectedGameId}`);
-  }, [stopAuto, selectedGameId]);
+    // Do NOT remove the sessionStorage key on unmount — the browser clears sessionStorage
+    // on a true page refresh/tab close automatically. Removing it here causes a re-mount
+    // (e.g. navigating away and back) to be misidentified as a page refresh, which triggers
+    // reset() and wipes all called numbers, restarting the sequence from number 1.
+  }, [stopAuto]);
   useEffect(() => { if (sessionCalledNumbers.length >= 75 && autoOn) stopAuto(true); }, [sessionCalledNumbers.length, autoOn, stopAuto]);
 
   const toggleAuto = () => autoOn ? stopAuto() : startAuto();
@@ -1043,12 +1062,6 @@ export const PlayBingo: React.FC = () => {
               }}>
               <span style={{ fontSize: 'clamp(6rem, 20vw, 12rem)', color: '#fff', fontWeight: 900, lineHeight: 1, letterSpacing: '-0.02em', textShadow: '0 2px 8px rgba(0,0,0,0.3)' }}>{bonusCardNumber}</span>
             </div>
-
-            {bonusAmount != null && (
-              <p className="text-green-400 font-bold text-base text-center">
-                +{Number(bonusAmount).toFixed(0)} BIRR credited to your balance
-              </p>
-            )}
 
             {/* Close → new game */}
             <button
