@@ -12,10 +12,28 @@ interface Game {
 const fmt = (n: number) => n.toLocaleString();
 const fmtBirr = (n: number) => `${n.toLocaleString()} Birr`;
 
+// Returns the start of the current "bingo day" using the same UTC 7AM boundary
+// the backend applies when filtering games by date=today.
+function getTodayStart(): Date {
+  const DAY_START_HOUR_UTC = 7;
+  const now = new Date();
+  const periodStart = new Date(now);
+  periodStart.setUTCHours(DAY_START_HOUR_UTC, 0, 0, 0);
+  if (now < periodStart) {
+    periodStart.setUTCDate(periodStart.getUTCDate() - 1);
+  }
+  return periodStart;
+}
+
 function calcStats(games: Game[], days: number) {
-  const cutoff = new Date();
-  if (days === 1) cutoff.setHours(0, 0, 0, 0);
-  else { cutoff.setDate(cutoff.getDate() - days); cutoff.setHours(0, 0, 0, 0); }
+  let cutoff: Date;
+  if (days === 1) {
+    cutoff = getTodayStart();
+  } else {
+    cutoff = new Date();
+    cutoff.setDate(cutoff.getDate() - days);
+    cutoff.setHours(0, 0, 0, 0);
+  }
   const f = games.filter((g) => new Date(g.createdAt) >= cutoff);
   const totalBet = f.reduce((s, g) => s + Number(g.totalBets ?? g.betAmount * g.cartelaCount), 0);
   const houseCut = f.reduce((s, g) => {

@@ -60,8 +60,12 @@ export const offlineGameApi = {
   },
 
   myGames: async (): Promise<any[]> => {
-    const res = await api.get('/games/mine');
-    return toList(res.data.data ?? res.data);
+    // Request up to 500 games in a single call. The backend now accepts limit
+    // up to 500, so this covers all but the most prolific players. If a user
+    // has more than 500 games the frontend will show the most recent 500.
+    const res = await api.get('/games/mine', { params: { page: 1, limit: 500 } });
+    const payload = res.data?.data ?? res.data;
+    return toList(payload);
   },
 
   get: async (id: string): Promise<any> => {

@@ -18,7 +18,8 @@ router.get('/mine', async (req: AuthRequest, res: Response) => {
   const gameRepo = AppDataSource.getRepository(Game);
 
   const page = Math.max(1, parseInt(req.query.page as string) || 1);
-  const limit = Math.min(50, Math.max(1, parseInt(req.query.limit as string) || 20));
+  // Allow up to 500 per page so the dashboard can fetch all games in one pass.
+  const limit = Math.min(500, Math.max(1, parseInt(req.query.limit as string) || 50));
   const offset = (page - 1) * limit;
 
   // Find all game IDs for this user, paginated, ordered newest first
