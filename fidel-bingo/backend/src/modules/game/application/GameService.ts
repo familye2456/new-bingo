@@ -681,12 +681,8 @@ export class GameService {
       return this.gameRepo.find({ where, order: { createdAt: 'DESC' } });
     }
 
-    // When filtering by a specific user (admin report), return last 90 days without limit
+    // When filtering by a specific user, return all games (no date cap)
     if (userId) {
-      const cutoff = new Date();
-      cutoff.setDate(cutoff.getDate() - 90);
-      cutoff.setHours(0, 0, 0, 0);
-      where.createdAt = MoreThanOrEqual(cutoff);
       return this.gameRepo.find({ where, order: { createdAt: 'DESC' } });
     }
 
