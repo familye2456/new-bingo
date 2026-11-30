@@ -665,17 +665,15 @@ export class GameService {
 
     // When filtering by date, skip the take limit so all matching games are returned
     if (date === 'today') {
-      // Daily profit period: 7:00 AM UTC for exactly 24 hours.
-      // Start is inclusive; end is exclusive, so the next day's 7:00 AM UTC starts a new day.
-      const DAY_START_HOUR_UTC = 7;
+      // Day boundary = midnight EAT (Ethiopia, UTC+3) = 21:00 UTC previous calendar day.
+      // e.g. 2026-11-30 00:00 EAT = 2026-11-29 21:00 UTC
+      const EAT_OFFSET_HOURS = 3;
       const DAY_MS = 24 * 60 * 60 * 1000;
       const now = new Date();
-      const periodStart = new Date(now);
-      periodStart.setUTCHours(DAY_START_HOUR_UTC, 0, 0, 0);
-      // If we haven't reached 7:00 AM UTC yet today, roll back to yesterday's 7:00 AM UTC.
-      if (now < periodStart) {
-        periodStart.setUTCDate(periodStart.getUTCDate() - 1);
-      }
+      // Shift now into EAT, then floor to midnight, then shift back to UTC
+      const nowEAT = new Date(now.getTime() + EAT_OFFSET_HOURS * 3600 * 1000);
+      nowEAT.setUTCHours(0, 0, 0, 0);
+      const periodStart = new Date(nowEAT.getTime() - EAT_OFFSET_HOURS * 3600 * 1000);
       const periodEnd = new Date(periodStart.getTime() + DAY_MS);
       where.createdAt = And(MoreThanOrEqual(periodStart), LessThan(periodEnd));
       return this.gameRepo.find({ where, order: { createdAt: 'DESC' } });

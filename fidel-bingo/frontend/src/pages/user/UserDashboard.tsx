@@ -14,15 +14,22 @@ const fmtBirr = (n: number) => `${n.toLocaleString()} Birr`;
 
 // Returns the start of the current "bingo day" using the same UTC 7AM boundary
 // the backend applies when filtering games by date=today.
+// Start of the current "day" at EAT midnight (Ethiopia, UTC+3).
+// EAT midnight of today = 21:00 UTC of the previous calendar day.
+// Must match the backend's date=today filter exactly so the admin
+// overview and user dashboard always agree.
 function getTodayStart(): Date {
-  const DAY_START_HOUR_UTC = 7;
+  const EAT_OFFSET_HOURS = 3;
   const now = new Date();
-  const periodStart = new Date(now);
-  periodStart.setUTCHours(DAY_START_HOUR_UTC, 0, 0, 0);
-  if (now < periodStart) {
-    periodStart.setUTCDate(periodStart.getUTCDate() - 1);
-  }
-  return periodStart;
+  const nowEAT = new Date(now.getTime() + EAT_OFFSET_HOURS * 3600 * 1000);
+  nowEAT.setUTCHours(0, 0, 0, 0);
+  return new Date(nowEAT.getTime() - EAT_OFFSET_HOURS * 3600 * 1000);
+}
+
+// Group games by the EAT calendar date they belong to
+function eatDateKey(d: Date): string {
+  const EAT = new Date(d.getTime() + 3 * 3600 * 1000);
+  return EAT.toLocaleDateString('en-CA', { timeZone: 'UTC' });
 }
 
 function calcStats(games: Game[], days: number) {
@@ -30,9 +37,7 @@ function calcStats(games: Game[], days: number) {
   if (days === 1) {
     cutoff = getTodayStart();
   } else {
-    cutoff = new Date();
-    cutoff.setDate(cutoff.getDate() - days);
-    cutoff.setHours(0, 0, 0, 0);
+    cutoff = new Date(getTodayStart().getTime() - (days - 1) * 24 * 60 * 60 * 1000);
   }
   const f = games.filter((g) => new Date(g.createdAt) >= cutoff);
   const totalBet = f.reduce((s, g) => s + Number(g.totalBets ?? g.betAmount * g.cartelaCount), 0);
@@ -44,11 +49,11 @@ function calcStats(games: Game[], days: number) {
 }
 
 function buildDaily(games: Game[]) {
-  const cutoff = new Date(); cutoff.setDate(cutoff.getDate() - 30); cutoff.setHours(0, 0, 0, 0);
+  const cutoff = new Date(getTodayStart().getTime() - 29 * 24 * 60 * 60 * 1000); // 30 days back (EAT-aligned)
   const map = new Map<string, { games: number; totalBet: number; totalPrize: number; houseCut: number; ts: number }>();
   games.filter((g) => new Date(g.createdAt) >= cutoff).forEach((g) => {
     const d = new Date(g.createdAt);
-    const key = d.toLocaleDateString('en', { month: 'short', day: 'numeric', year: 'numeric' });
+    const key = eatDateKey(d); // YYYY-MM-DD in EAT
     const tb = Number(g.totalBets ?? g.betAmount * g.cartelaCount);
     const hc = g.houseCut != null && Number(g.houseCut) > 0 ? Number(g.houseCut) : tb * Number(g.housePercentage ?? 10) / 100;
     const p = map.get(key) ?? { games: 0, totalBet: 0, totalPrize: 0, houseCut: 0, ts: d.getTime() };
@@ -102,7 +107,7 @@ const BarChart: React.FC<{ data: { date: string; houseCut: number; totalBet: num
         {/* X labels */}
         {data.map((d, i) => {
           const cx = PL + (i + 0.5) * ((100 - PL - PR) / data.length);
-          const label = new Date(d.date).toLocaleDateString('en', { month: 'short', day: 'numeric' });
+          const label = new Date(d.date + 'T00:00:00Z').toLocaleDateString('en', { month: 'short', day: 'numeric', timeZone: 'UTC' });
           return (
             <text key={d.date} x={cx} y={H - 4} textAnchor="middle" fontSize={2.8} fill="#374151">{label}</text>
           );
@@ -114,7 +119,7 @@ const BarChart: React.FC<{ data: { date: string; houseCut: number; totalBet: num
         <div className="absolute top-2 left-1/2 -translate-x-1/2 pointer-events-none z-20
           rounded-xl px-4 py-2.5 shadow-2xl text-xs"
           style={{ background: '#0d1424', border: '1px solid rgba(255,255,255,0.1)', minWidth: 140 }}>
-          <div className="font-semibold text-white mb-1.5">{data[hov].date}</div>
+          <div className="font-semibold text-white mb-1.5">{new Date(data[hov].date + 'T00:00:00Z').toLocaleDateString('en', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}</div>
           <div className="flex items-center justify-between gap-4">
             <span style={{ color: '#f87171' }}>Profit</span>
             <span className="font-bold text-white">{fmtBirr(data[hov].houseCut)}</span>

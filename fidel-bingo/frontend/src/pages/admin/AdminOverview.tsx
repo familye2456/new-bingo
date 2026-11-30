@@ -74,9 +74,6 @@ export const AdminOverview: React.FC = () => {
   const activeGames   = games.filter((g) => g.status === 'active').length;
   const totalPrizePool = games.reduce((s, g) => s + Number(g.prizePool), 0);
 
-  const todayStart = new Date();
-  todayStart.setHours(0, 0, 0, 0);
-
   const userMap = Object.fromEntries(users.map((u) => [u.id, u.username]));
 
   // Aggregate today's games per creator — only count finished games for both bet and profit
