@@ -11,7 +11,7 @@ import { redisClient } from '../../../config/redis';
 import { activeGames } from '../../../shared/infrastructure/metrics';
 import { logger } from '../../../shared/infrastructure/logger';
 import { env } from '../../../config/env';
-import { In, MoreThanOrEqual } from 'typeorm';
+import { And, In, LessThan, MoreThanOrEqual } from 'typeorm';
 import { GlobalSequence } from '../domain/GlobalSequence';
 
 export interface CreateGameDTO {
@@ -665,23 +665,19 @@ export class GameService {
 
     // When filtering by date, skip the take limit so all matching games are returned
     if (date === 'today') {
-      // Daily profit period: 7:00 AM – 6:59 AM (next day) Ethiopian time (EAT = UTC+3)
-      // 7:00 AM EAT = 04:00 UTC
-      const EAT_OFFSET_MS = 3 * 60 * 60 * 1000;
-      const DAY_START_HOUR_EAT = 7; // 7:00 AM EAT
+      // Daily profit period: 7:00 AM UTC for exactly 24 hours.
+      // Start is inclusive; end is exclusive, so the next day's 7:00 AM UTC starts a new day.
+      const DAY_START_HOUR_UTC = 7;
+      const DAY_MS = 24 * 60 * 60 * 1000;
       const now = new Date();
-      // Shift now into EAT coordinates
-      const nowEAT = new Date(now.getTime() + EAT_OFFSET_MS);
-      // Build the 7:00 AM EAT boundary for today in EAT coordinates
-      const periodStartEAT = new Date(nowEAT);
-      periodStartEAT.setUTCHours(DAY_START_HOUR_EAT, 0, 0, 0);
-      // If we haven't reached 7:00 AM EAT yet today, roll back to yesterday's 7:00 AM EAT
-      if (nowEAT < periodStartEAT) {
-        periodStartEAT.setUTCDate(periodStartEAT.getUTCDate() - 1);
+      const periodStart = new Date(now);
+      periodStart.setUTCHours(DAY_START_HOUR_UTC, 0, 0, 0);
+      // If we haven't reached 7:00 AM UTC yet today, roll back to yesterday's 7:00 AM UTC.
+      if (now < periodStart) {
+        periodStart.setUTCDate(periodStart.getUTCDate() - 1);
       }
-      // Convert back to UTC for the DB query
-      const periodStart = new Date(periodStartEAT.getTime() - EAT_OFFSET_MS);
-      where.createdAt = MoreThanOrEqual(periodStart);
+      const periodEnd = new Date(periodStart.getTime() + DAY_MS);
+      where.createdAt = And(MoreThanOrEqual(periodStart), LessThan(periodEnd));
       return this.gameRepo.find({ where, order: { createdAt: 'DESC' } });
     }
 
