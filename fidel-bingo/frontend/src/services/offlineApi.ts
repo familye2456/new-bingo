@@ -60,18 +60,18 @@ export const offlineGameApi = {
   },
 
   myGames: async (): Promise<any[]> => {
-    // Use GET /games (same endpoint the admin overview uses) so the counts
-    // always match. The backend scopes this to creatorId = current user for
-    // non-admin roles, which is exactly what the admin's today-summary counts.
     const res = await api.get('/games');
-    return toList(res.data);
+    const result = toList(res.data);
+    console.log('[myGames] total games returned:', result.length, 'first:', result[0]?.createdAt);
+    return result;
   },
 
   myGamesToday: async (): Promise<any[]> => {
-    // Uses the exact same backend date=today filter as the admin overview
-    // so "Daily Profit / Games Today" KPIs are guaranteed to match.
     const res = await api.get('/games', { params: { date: 'today' } });
-    return toList(res.data);
+    const result = toList(res.data);
+    console.log('[myGamesToday] games returned:', result.length, 'raw data keys:', Object.keys(res.data || {}));
+    console.log('[myGamesToday] full response data:', JSON.stringify(res.data).slice(0, 500));
+    return result;
   },
 
   get: async (id: string): Promise<any> => {
