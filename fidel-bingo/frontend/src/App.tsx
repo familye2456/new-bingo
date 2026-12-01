@@ -68,7 +68,7 @@ const queryClient = new QueryClient({
   },
 });
 
-const CLIENT_VERSION = import.meta.env.VITE_APP_VERSION || '2.0.2';
+const CLIENT_VERSION = import.meta.env.VITE_APP_VERSION || '2.1.0';
 let versionRetryAfter = 0;
 
 const UpdateRequired: React.FC = () => {
