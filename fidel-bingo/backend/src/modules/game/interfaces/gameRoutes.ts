@@ -12,34 +12,43 @@ const router = Router();
 router.use(authenticate);
 
 // Games the current user participated in (via userId on game_cartelas)
-// Paginated: ?page=1&limit=20 (max 50 per page)
+// Paginated over DISTINCT games (not cartela rows): ?page=1&limit=50 (max 500 per page; limit=all returns everything)
 router.get('/mine', async (req: AuthRequest, res: Response) => {
   const gcRepo = AppDataSource.getRepository(GameCartela);
   const gameRepo = AppDataSource.getRepository(Game);
+  const userId = req.user!.id;
 
   const page = Math.max(1, parseInt(req.query.page as string) || 1);
-  // Allow up to 500 per page so the dashboard can fetch all games in one pass.
-  const limit = Math.min(500, Math.max(1, parseInt(req.query.limit as string) || 50));
-  const offset = (page - 1) * limit;
+  const rawLimit = req.query.limit as string | undefined;
+  const wantAll = rawLimit === 'all';
+  const limit = wantAll ? null : Math.min(500, Math.max(1, parseInt(rawLimit || '') || 50));
+  const offset = wantAll ? 0 : (page - 1) * (limit as number);
 
-  // Find all game IDs for this user, paginated, ordered newest first
-  const [gameCartelas, totalCartelas] = await gcRepo
-    .createQueryBuilder('gc')
-    .where('gc.userId = :userId', { userId: req.user!.id })
-    .select(['gc.gameId', 'gc.betAmount', 'gc.joinedAt'])
-    .orderBy('gc.joinedAt', 'DESC')
-    .skip(offset)
-    .take(limit)
-    .getManyAndCount();
-
-  if (gameCartelas.length === 0) {
-    return res.json({ success: true, data: [], pagination: { page, limit, total: totalCartelas, pages: Math.ceil(totalCartelas / limit) } });
+  // Optional date=today filter — EAT midnight boundary (matches admin overview)
+  let dateFilter = '';
+  let dateParams: Record<string, Date> = {};
+  if (req.query.date === 'today') {
+    const EAT_OFFSET_HOURS = 3;
+    const DAY_MS = 24 * 60 * 60 * 1000;
+    const now = new Date();
+    const nowEAT = new Date(now.getTime() + EAT_OFFSET_HOURS * 3600 * 1000);
+    nowEAT.setUTCHours(0, 0, 0, 0);
+    const periodStart = new Date(nowEAT.getTime() - EAT_OFFSET_HOURS * 3600 * 1000);
+    const periodEnd = new Date(periodStart.getTime() + DAY_MS);
+    dateFilter = ' AND g.created_at >= :periodStart AND g.created_at < :periodEnd';
+    dateParams = { periodStart, periodEnd };
   }
 
-  const gameIds = [...new Set(gameCartelas.map((gc) => gc.gameId))];
-  // Narrow the select: exclude large array columns (numberSequence, previousSequence, calledNumbers)
-  const games = await gameRepo
+  // Only games this user has at least one cartela in
+  const userGames = () => gameRepo
     .createQueryBuilder('g')
+    .where(`g.id IN (SELECT gc.game_id FROM game_cartelas gc WHERE gc.user_id = :userId)${dateFilter}`, { userId, ...dateParams });
+
+  // Total counts DISTINCT games, not cartela rows
+  const total = await userGames().getCount();
+
+  // Narrow the select: exclude large array columns (numberSequence, previousSequence, calledNumbers)
+  const gamesQb = userGames()
     .leftJoin('g.creator', 'creator')
     .select([
       'g.id', 'g.gameNumber', 'g.status', 'g.gameType',
@@ -48,25 +57,44 @@ router.get('/mine', async (req: AuthRequest, res: Response) => {
       'g.startedAt', 'g.finishedAt', 'g.createdAt', 'g.creatorId',
       'creator.username',
     ])
-    .where('g.id IN (:...gameIds)', { gameIds })
     .orderBy('g.createdAt', 'DESC')
-    .getMany();
+    .addOrderBy('g.id', 'ASC');
+  if (!wantAll) gamesQb.skip(offset).take(limit as number);
+  const games = await gamesQb.getMany();
 
-  const betMap = new Map<string, number>();
-  for (const gc of gameCartelas) betMap.set(gc.gameId, Number(gc.betAmount));
+  if (games.length === 0) {
+    const effLimit = wantAll ? Math.max(total, 1) : (limit as number);
+    return res.json({ success: true, data: [], pagination: { page, limit: effLimit, total, pages: Math.max(1, Math.ceil(total / effLimit)) } });
+  }
+
+  // Sum this user's bet per game (a user can hold several cartelas in one game)
+  const gameIds = games.map((g) => g.id);
+  const myBetMap = new Map<string, number>();
+  const betRows = await gcRepo
+    .createQueryBuilder('gc')
+    .select('gc.gameId', 'gameId')
+    .addSelect('SUM(gc.betAmount)', 'myBet')
+    .where('gc.userId = :userId', { userId })
+    .andWhere('gc.gameId IN (:...gameIds)', { gameIds })
+    .groupBy('gc.gameId')
+    .getRawMany();
+  for (const row of betRows) myBetMap.set(row.gameId, Number(row.myBet));
 
   const data = games.map((g) => ({
     ...g,
+    numberSequence: undefined,
+    previousSequence: undefined,
     creator: undefined,
-    myBet: betMap.get(g.id) ?? 0,
-    isWinner: g.winnerIds?.includes(req.user!.id) ?? false,
+    myBet: myBetMap.get(g.id) ?? 0,
+    isWinner: g.winnerIds?.includes(userId) ?? false,
     createdByUsername: g.creator?.username ?? null,
   }));
 
+  const effLimit = wantAll ? Math.max(total, 1) : (limit as number);
   res.json({
     success: true,
     data,
-    pagination: { page, limit, total: totalCartelas, pages: Math.ceil(totalCartelas / limit) },
+    pagination: { page, limit: effLimit, total, pages: Math.max(1, Math.ceil(total / effLimit)) },
   });
 });
 

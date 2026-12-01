@@ -427,6 +427,19 @@ export class GameService {
     const uc = await this.ucRepo.findOne({ where: { id: userCartelaId, userId } });
     if (!uc) throw new AppError(404, 'CARTELA_NOT_FOUND', 'Cartela not found or not yours');
 
+    // Find the active game this cartela belongs to so we can verify the number was called
+    const gc = await this.gcRepo.findOne({ where: { userCartelaId, userId } });
+    if (gc) {
+      const game = await this.gameRepo.findOne({
+        where: { id: gc.gameId },
+        select: ['id', 'calledNumbers', 'status'],
+      });
+      // Only allow marking a number that the game has actually called
+      if (game && !game.calledNumbers.includes(number)) {
+        throw new AppError(400, 'NUMBER_NOT_CALLED', 'That number has not been called yet');
+      }
+    }
+
     const idx = uc.numbers.indexOf(number);
     if (idx !== -1) uc.patternMask[idx] = true;
 
@@ -444,13 +457,20 @@ export class GameService {
     const game = await this.gameRepo.findOne({ where: { id: gameId } });
     if (!game || game.status !== 'active') throw new AppError(400, 'INVALID_CLAIM', 'Invalid game state');
 
-    // Zero-match win: 15+ numbers called and none match this cartela (excluding free center)
+    // Verify this cartela is actually registered in this game
+    const gc = await this.gcRepo.findOne({ where: { gameId, userCartelaId, userId } });
+    if (!gc) throw new AppError(403, 'FORBIDDEN', 'This cartela is not registered in this game');
+
+    // Recompute the pattern mask server-side from actual called numbers — never trust the client mask
     const calledSet = new Set(game.calledNumbers);
+    const serverMask = uc.numbers.map((n, i) => i === 12 ? true : calledSet.has(n));
+
+    // Zero-match win: 15+ numbers called and none match this cartela (excluding free center)
     const nonCenterNumbers = uc.numbers.filter((_, i) => i !== 12);
     const matchCount = nonCenterNumbers.filter(n => calledSet.has(n)).length;
     const isZeroMatch = game.calledNumbers.length >= 15 && matchCount === 0;
 
-    const pattern = isZeroMatch ? 'zeroMatch' : this.winDetector.getWinPattern(uc.patternMask);
+    const pattern = isZeroMatch ? 'zeroMatch' : this.winDetector.getWinPattern(serverMask);
     if (!pattern) throw new AppError(400, 'NO_WIN', 'No winning pattern detected');
 
     return AppDataSource.transaction(async (manager) => {

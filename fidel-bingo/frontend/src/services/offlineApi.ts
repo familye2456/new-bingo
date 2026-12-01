@@ -60,31 +60,15 @@ export const offlineGameApi = {
   },
 
   myGames: async (): Promise<any[]> => {
-    const res = await api.get('/games');
-    const result = toList(res.data);
-    console.log('[myGames] total games returned:', result.length);
-    console.log('[myGames] raw response:', JSON.stringify(res.data).slice(0, 300));
-    return result;
+    const res = await api.get('/games/mine', { params: { page: 1, limit: 500 } });
+    const payload = res.data?.data ?? res.data;
+    return toList(payload);
   },
 
   myGamesToday: async (): Promise<any[]> => {
-    const res = await api.get('/games', { params: { date: 'today' } });
-    const result = toList(res.data);
-    console.log('[myGamesToday] games returned:', result.length);
-    console.log('[myGamesToday] raw response:', JSON.stringify(res.data).slice(0, 300));
-    return result;
-  },
-
-  myGamesDebug: async (): Promise<void> => {
-    // Also call /users/me to get the real user id
-    const meRes = await api.get('/users/me');
-    console.log('[DEBUG] /users/me response:', JSON.stringify(meRes.data).slice(0, 300));
-    // Call /games/mine to see game_cartelas-based results
-    const mineRes = await api.get('/games/mine', { params: { page: 1, limit: 10 } });
-    console.log('[DEBUG] /games/mine response:', JSON.stringify(mineRes.data).slice(0, 500));
-    // Call /games to see creatorId-based results
-    const gamesRes = await api.get('/games');
-    console.log('[DEBUG] /games response (creatorId filter):', JSON.stringify(gamesRes.data).slice(0, 500));
+    const res = await api.get('/games/mine', { params: { page: 1, limit: 500, date: 'today' } });
+    const payload = res.data?.data ?? res.data;
+    return toList(payload);
   },
 
   get: async (id: string): Promise<any> => {

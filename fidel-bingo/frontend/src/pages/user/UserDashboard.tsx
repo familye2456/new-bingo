@@ -198,11 +198,6 @@ export const UserDashboard: React.FC = () => {
     return () => window.removeEventListener('cache-refreshed', handleCacheRefresh);
   }, [refetch, refetchToday]);
 
-  // ONE-TIME debug: log /users/me, /games/mine and /games side by side
-  React.useEffect(() => {
-    offlineGameApi.myGamesDebug();
-  }, []);
-
   // Daily stats come from the backend-filtered todayGames (matches admin exactly)
   const daily = {
     totalBet: Math.round(todayGames.reduce((s, g) => s + Number(g.totalBets ?? g.betAmount * g.cartelaCount), 0)),
@@ -212,10 +207,6 @@ export const UserDashboard: React.FC = () => {
     }, 0)),
     count: todayGames.length,
   };
-
-  console.log('[dashboard] todayGames count:', todayGames.length, 'games total:', games.length);
-  console.log('[dashboard] daily:', daily);
-  console.log('[dashboard] todayGames sample:', todayGames.slice(0,3).map(g => ({ id: g.id, createdAt: g.createdAt, totalBets: g.totalBets, houseCut: g.houseCut })));
 
   // Weekly / 15-day / 30-day stats still use the full game list with frontend filter
   const weekly  = calcStats(games, 7);
