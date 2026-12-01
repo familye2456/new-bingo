@@ -1,37 +1,11 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
-import { VitePWA } from 'vite-plugin-pwa';
-
-const isTest = process.env.NODE_ENV === 'test' || !!process.env.VITEST;
 
 export default defineConfig({
   plugins: [
     react(),
-    ...isTest ? [] : [VitePWA({
-      registerType: 'autoUpdate',
-      includeAssets: ['favicon.ico', 'icons/*.svg'],
-      manifest: {
-        name: 'Fidel Bingo',
-        short_name: 'FidelBingo',
-        description: 'Fidel Bingo - Play offline',
-        theme_color: '#0e1a35',
-        background_color: '#0e1a35',
-        display: 'standalone',
-        start_url: '/dashboard',
-        scope: '/dashboard',
-        icons: [
-          { src: '/icons/icon-192.svg', sizes: '192x192', type: 'image/svg+xml' },
-          { src: '/icons/icon-512.svg', sizes: '512x512', type: 'image/svg+xml', purpose: 'any maskable' },
-        ],
-      },
-      workbox: {
-        // Cache only app shell assets (JS/CSS/HTML/sounds) — no API caching
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
-        runtimeCaching: [],
-        navigateFallback: '/index.html',
-        navigateFallbackDenylist: [/^\/admin/],
-      },
-    })],
+    // PWA/service worker disabled — all users are online (postpaid)
+    // No offline caching needed; removing SW prevents stale JS being served
   ],
   build: {
     rollupOptions: {
