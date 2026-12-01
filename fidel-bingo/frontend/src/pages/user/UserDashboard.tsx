@@ -173,22 +173,42 @@ const KPI: React.FC<{
 export const UserDashboard: React.FC = () => {
   const { user } = useAuthStore();
 
+  // All games — used for weekly / 15-day / 30-day stats and the daily breakdown table
   const { data: games = [], isLoading, refetch } = useQuery<Game[]>({
     queryKey: ['my-games'],
     queryFn: () => offlineGameApi.myGames() as Promise<Game[]>,
   });
 
-  // Refetch games when cache is refreshed (after sync) to prevent duplicate counting
+  // Today's games — fetched with date=today so it uses the EXACT same backend
+  // filter as the admin overview. This guarantees the "Daily" KPI cards always
+  // match what the admin sees in Today's Summary.
+  const { data: todayGames = [], isLoading: loadingToday, refetch: refetchToday } = useQuery<Game[]>({
+    queryKey: ['my-games-today'],
+    queryFn: () => offlineGameApi.myGamesToday() as Promise<Game[]>,
+    staleTime: 30_000,
+  });
+
+  // Refetch both when cache is refreshed (after sync)
   React.useEffect(() => {
     const handleCacheRefresh = () => {
-      console.log('[dashboard] Cache refreshed, refetching games');
       refetch();
+      refetchToday();
     };
     window.addEventListener('cache-refreshed', handleCacheRefresh);
     return () => window.removeEventListener('cache-refreshed', handleCacheRefresh);
-  }, [refetch]);
+  }, [refetch, refetchToday]);
 
-  const daily   = calcStats(games, 1);
+  // Daily stats come from the backend-filtered todayGames (matches admin exactly)
+  const daily = {
+    totalBet: Math.round(todayGames.reduce((s, g) => s + Number(g.totalBets ?? g.betAmount * g.cartelaCount), 0)),
+    houseCut: Math.round(todayGames.reduce((s, g) => {
+      if (g.houseCut != null && Number(g.houseCut) > 0) return s + Number(g.houseCut);
+      return s + Number(g.totalBets ?? g.betAmount * g.cartelaCount) * Number(g.housePercentage ?? 10) / 100;
+    }, 0)),
+    count: todayGames.length,
+  };
+
+  // Weekly / 15-day / 30-day stats still use the full game list with frontend filter
   const weekly  = calcStats(games, 7);
   const fifteen = calcStats(games, 15);
   const d30     = calcStats(games, 30);
@@ -250,7 +270,7 @@ export const UserDashboard: React.FC = () => {
         </div>
 
         {/* ── KPI grid ── */}
-        {isLoading
+        {(isLoading || loadingToday)
           ? <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3">
               {Array.from({ length: 6 }).map((_, i) => (
                 <div key={i} className="rounded-2xl animate-pulse" style={{ background: '#131b2e', height: 108 }} />

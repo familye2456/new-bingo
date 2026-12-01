@@ -67,6 +67,13 @@ export const offlineGameApi = {
     return toList(res.data);
   },
 
+  myGamesToday: async (): Promise<any[]> => {
+    // Uses the exact same backend date=today filter as the admin overview
+    // so "Daily Profit / Games Today" KPIs are guaranteed to match.
+    const res = await api.get('/games', { params: { date: 'today' } });
+    return toList(res.data);
+  },
+
   get: async (id: string): Promise<any> => {
     const res = await api.get(`/games/${id}`);
     return res.data?.data?.data ?? res.data?.data ?? res.data;
