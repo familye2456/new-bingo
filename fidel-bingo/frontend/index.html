@@ -11,6 +11,22 @@
     <link rel="apple-touch-icon" href="/icons/logo.png" />
     <link rel="icon" type="image/png" href="/icons/logo.png" />
     <title>Fidel Bingo</title>
+    <!-- Kill any previously installed service worker immediately.
+         Runs inline before the app JS loads so the SW cannot intercept
+         any requests in this page load. -->
+    <script>
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.getRegistrations().then(function(regs) {
+          regs.forEach(function(reg) { reg.unregister(); });
+        });
+        // Also clear all caches so stale JS bundles are evicted
+        if ('caches' in window) {
+          caches.keys().then(function(names) {
+            names.forEach(function(name) { caches.delete(name); });
+          });
+        }
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>
