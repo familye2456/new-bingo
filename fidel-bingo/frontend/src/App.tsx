@@ -211,85 +211,39 @@ const AppRoutes: React.FC = () => {
   const { fetchMe } = useAuthStore();
   const qc = useQueryClient();
   const fetchedRef = React.useRef(false);
-  const [updateRequired, setUpdateRequired] = React.useState(false);
-  const [versionChecked, setVersionChecked] = React.useState(false);
 
-  // Check for version updates — runs on mount and every 30 seconds
-  const checkVersion = React.useCallback(async () => {
-    try {
-      if (!navigator.onLine) return false;
-      if (Date.now() < versionRetryAfter) return false;
-
-      const response = await fetch(
-        `${(import.meta.env.VITE_API_URL || 'https://fidel-bingo.onrender.com/api')}/version`,
-        { cache: 'no-store' }
-      );
-      
-      if (response.ok) {
-        const { version } = await response.json();
-        console.log('[version] Client:', CLIENT_VERSION, 'Server:', version);
-
-        // Already acknowledged this version after an update — don't block
-        const acked = localStorage.getItem('app_version_ack');
-        if (acked === version) return false;
-        
-        if (version && version !== CLIENT_VERSION) {
-          console.log('[version] Update required!');
-          setUpdateRequired(true);
-          return true;
-        }
-      }
-    } catch (err) {
-      versionRetryAfter = Date.now() + 60_000;
-      console.warn('[version] Check failed:', err);
-    }
-    return false;
-  }, []);
+  // Check for version updates — disabled, SW removed, cache headers handle freshness
+  const checkVersion = React.useCallback(async () => { return false; }, []);
 
   // Also trigger update screen when SW detects a waiting update
   useEffect(() => {
-    const handler = () => setUpdateRequired(true);
+    const handler = () => {};
     window.addEventListener('sw-update-available', handler);
     return () => window.removeEventListener('sw-update-available', handler);
   }, []);
 
   useEffect(() => {
+    if (fetchedRef.current) return;
     fetchedRef.current = true;
-    
-    const initialize = async () => {
-      const needsUpdate = await checkVersion();
+    fetchMe();
+    const token = localStorage.getItem('access_token');
+    if (token) getSocket(token);
+    import('./services/sync').then(({ startPeriodicSync }) => startPeriodicSync());
+    if (navigator.onLine) {
+      import('./services/sync').then(({ syncWhenOnline }) => setTimeout(syncWhenOnline, 2000));
+    }
 
-      if (!needsUpdate) {
-        fetchMe();
-        const token = localStorage.getItem('access_token');
-        if (token) getSocket(token);
-        import('./services/sync').then(({ startPeriodicSync }) => startPeriodicSync());
-        if (navigator.onLine) {
-          import('./services/sync').then(({ syncWhenOnline }) => setTimeout(syncWhenOnline, 2000));
-        }
-      }
-
-      // Auto-download sounds for the current voice setting upon login/initialization
-      if (useAuthStore.getState().user) {
-        import('./services/db').then(async ({ downloadVoiceSounds }) => {
-          const { useGameSettings } = await import('./store/gameSettingsStore');
-          const voice = useGameSettings.getState().voice || 'boy sound';
-          downloadVoiceSounds(voice).catch(() => {});
-        });
-      }
-
-      setVersionChecked(true);
-    };
-    
-    initialize();
+    if (useAuthStore.getState().user) {
+      import('./services/db').then(async ({ downloadVoiceSounds }) => {
+        const { useGameSettings } = await import('./store/gameSettingsStore');
+        const voice = useGameSettings.getState().voice || 'boy sound';
+        downloadVoiceSounds(voice).catch(() => {});
+      });
+    }
   }, [checkVersion]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Continuous version checking every 30 seconds — stops once update is triggered
-  useEffect(() => {
-    if (updateRequired) return;
-    const interval = setInterval(() => { checkVersion(); }, 30_000);
-    return () => clearInterval(interval);
-  }, [checkVersion, updateRequired]);
+  // Continuous version checking — disabled
+  useEffect(() => {}, [checkVersion]);
 
   // Keep Render backend alive — ping /health every 10 min to prevent cold starts
   useEffect(() => {
@@ -305,9 +259,6 @@ const AppRoutes: React.FC = () => {
     window.addEventListener('cache-refreshed', handler);
     return () => window.removeEventListener('cache-refreshed', handler);
   }, [qc]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  if (!versionChecked) return <Splash />;
-  if (updateRequired) return <UpdateRequired />;
 
   return (
     <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
