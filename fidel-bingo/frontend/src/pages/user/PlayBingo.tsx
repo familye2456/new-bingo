@@ -431,7 +431,7 @@ export const PlayBingo: React.FC = () => {
     setCheckLoading(true);
     setCheckResult(null);
     try {
-      const result = await offlineGameApi.checkCartela(currentGame.id, num, sessionCalledNumbers);
+      const result = await offlineGameApi.checkCartela(currentGame.id, num, sessionCalledNumbers, (currentGame as { winPattern?: string }).winPattern);
       setCheckResult(result);
       if (result.registered) {
         if (result.isWinner) {

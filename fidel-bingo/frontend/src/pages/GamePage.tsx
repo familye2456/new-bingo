@@ -197,15 +197,12 @@ export const GamePage: React.FC = () => {
   const handleMarkNumber = useCallback(async (cartelaId: string, number: number) => {
     try {
       const res = await gameApi.markNumber(cartelaId, number);
-      const { isWinner } = res.data.data;
-      if (isWinner) {
-        const cartela = currentGame?.cartelas.find((c) => c.id === cartelaId);
-        if (cartela) {
-          const newMask = [...cartela.patternMask];
-          const idx = cartela.numbers.indexOf(number);
-          if (idx !== -1) newMask[idx] = true;
-          updateCartela(cartelaId, newMask);
-        }
+      const cartela = currentGame?.cartelas.find((c) => c.id === cartelaId);
+      if (cartela) {
+        const newMask = [...cartela.patternMask];
+        const idx = cartela.numbers.indexOf(number);
+        if (idx !== -1) newMask[idx] = true;
+        updateCartela(cartelaId, newMask);
       }
     } catch (err) { console.error('Failed to mark number', err); }
   }, [currentGame, updateCartela]);

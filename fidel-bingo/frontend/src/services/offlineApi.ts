@@ -148,10 +148,11 @@ export const offlineGameApi = {
     return api.post(`/games/cartelas/${cartelaId}/mark`, { number });
   },
 
-  checkCartela: async (gameId: string, cardNumber: number, sessionCalledNumbers?: number[]): Promise<{
+  checkCartela: async (gameId: string, cardNumber: number, sessionCalledNumbers?: number[], gameWinPattern?: string): Promise<{
     registered: boolean;
     isWinner: boolean;
     winPattern: string | null;
+    requiredPattern?: string;
     numbers?: number[];
     patternMask?: boolean[];
   }> => {
@@ -242,12 +243,13 @@ export const offlineGameApi = {
         const nonCenter = (serverData.numbers as number[]).filter((_: number, i: number) => i !== 12);
         const isZeroMatch = sessionCalledNumbers.length >= 15 && nonCenter.every((n: number) => !calledSet.has(n));
 
-        // Get required win pattern from server data
-        const requiredPattern: string = serverData.winPattern ?? 'line1';
+        // Get the pattern this game was configured to win on:
+        // prefer the server's requiredPattern, fall back to the game's winPattern
+        const requiredPattern: string = serverData.requiredPattern ?? gameWinPattern ?? 'line1';
         const isWinner = isZeroMatch || checkWinFromMask(requiredPattern);
         const achievedPattern = isZeroMatch ? 'zeroMatch' : getAchievedPattern();
 
-        return { ...serverData, patternMask: mask, isWinner, winPattern: achievedPattern };
+        return { ...serverData, patternMask: mask, isWinner, winPattern: achievedPattern, requiredPattern };
       }
       return serverData;
     } catch (err: any) {

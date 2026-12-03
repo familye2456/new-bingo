@@ -297,6 +297,8 @@ export class GameService {
     patternMask?: boolean[];
     isWinner: boolean;
     winPattern: string | null;
+    /** The pattern this game was configured to win on */
+    requiredPattern?: string;
   }> {
     const game = await this.gameRepo.findOne({ where: { id: gameId } });
     if (!game) throw new AppError(404, 'GAME_NOT_FOUND', 'Game not found');
@@ -310,10 +312,10 @@ export class GameService {
       .select(['gc.userCartelaId', 'gc.userId'])
       .getRawOne();
 
-    if (!gc) return { registered: false, cardNumber, isWinner: false, winPattern: null };
+    if (!gc) return { registered: false, cardNumber, isWinner: false, winPattern: null, requiredPattern: game.winPattern };
 
     const uc = await this.ucRepo.findOne({ where: { id: gc.gc_user_cartela_id } });
-    if (!uc) return { registered: false, cardNumber, isWinner: false, winPattern: null };
+    if (!uc) return { registered: false, cardNumber, isWinner: false, winPattern: null, requiredPattern: game.winPattern };
 
     const mask = uc.numbers.map((n, i) =>
       i === 12 ? true : game.calledNumbers.includes(n)
@@ -333,7 +335,7 @@ export class GameService {
     const winPattern = isZeroMatch ? 'zeroMatch' : this.winDetector.getWinPattern(mask);
     const isWinner = isZeroMatch || this.winDetector.checkWin(mask, game.winPattern, allowedPatterns);
 
-    return { registered: true, cardNumber, numbers: uc.numbers, patternMask: mask, isWinner, winPattern };
+    return { registered: true, cardNumber, numbers: uc.numbers, patternMask: mask, isWinner, winPattern, requiredPattern: game.winPattern };
   }
 
   async callNumber(gameId: string, userId: string): Promise<{ number: number; remaining: number }> {
@@ -429,21 +431,34 @@ export class GameService {
 
     // Find the active game this cartela belongs to so we can verify the number was called
     const gc = await this.gcRepo.findOne({ where: { userCartelaId, userId } });
+    let gameWinPattern: string | null = null;
     if (gc) {
       const game = await this.gameRepo.findOne({
         where: { id: gc.gameId },
-        select: ['id', 'calledNumbers', 'status'],
+        select: ['id', 'calledNumbers', 'status', 'winPattern'],
       });
       // Only allow marking a number that the game has actually called
       if (game && !game.calledNumbers.includes(number)) {
         throw new AppError(400, 'NUMBER_NOT_CALLED', 'That number has not been called yet');
       }
+      gameWinPattern = game?.winPattern ?? null;
     }
 
     const idx = uc.numbers.indexOf(number);
     if (idx !== -1) uc.patternMask[idx] = true;
 
-    const pattern = this.winDetector.getWinPattern(uc.patternMask);
+    // A win is only valid against the pattern the game was configured with
+    let pattern: string | null = null;
+    if (gameWinPattern) {
+      const owner = await AppDataSource.getRepository(User).findOne({ where: { id: uc.userId } });
+      const allowedPatterns = owner?.allowedPatterns ?? null;
+      if (this.winDetector.checkWin(uc.patternMask, gameWinPattern, allowedPatterns)) {
+        pattern = this.winDetector.getWinPattern(uc.patternMask) ?? gameWinPattern;
+      }
+    } else {
+      // Not part of a game — fall back to any completed pattern
+      pattern = this.winDetector.getWinPattern(uc.patternMask);
+    }
     if (pattern) { uc.isWinner = true; uc.winPattern = pattern; }
 
     await this.ucRepo.save(uc);
@@ -470,7 +485,17 @@ export class GameService {
     const matchCount = nonCenterNumbers.filter(n => calledSet.has(n)).length;
     const isZeroMatch = game.calledNumbers.length >= 15 && matchCount === 0;
 
-    const pattern = isZeroMatch ? 'zeroMatch' : this.winDetector.getWinPattern(serverMask);
+    // A claim is only valid against the pattern the game was configured with
+    let pattern: string | null = null;
+    if (isZeroMatch) {
+      pattern = 'zeroMatch';
+    } else {
+      const owner = await AppDataSource.getRepository(User).findOne({ where: { id: uc.userId } });
+      const allowedPatterns = owner?.allowedPatterns ?? null;
+      if (this.winDetector.checkWin(serverMask, game.winPattern, allowedPatterns)) {
+        pattern = this.winDetector.getWinPattern(serverMask) ?? game.winPattern;
+      }
+    }
     if (!pattern) throw new AppError(400, 'NO_WIN', 'No winning pattern detected');
 
     return AppDataSource.transaction(async (manager) => {
