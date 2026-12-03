@@ -5,6 +5,7 @@ import { offlineGameApi } from '../../services/offlineApi';
 import { useAuthStore } from '../../store/authStore';
 import { useGameSettings, THEMES } from '../../store/gameSettingsStore';
 import { playCachedSound, playNumberSoundQueued, playNumberSoundAndWait, unlockAudioContext, stopAllAudio } from '../../services/db';
+import { saveGameSequence } from '../../services/db';
 import { setGameSessionActive } from '../../services/sync';
 
 let _userInteracted = false;
@@ -50,6 +51,7 @@ interface Game {
   creatorId: string;
   calledNumbers: number[];
   winPattern?: string;
+  numberSequence?: number[];
 }
 
 const ROWS_DEF = [
@@ -136,33 +138,39 @@ export const PlayBingo: React.FC = () => {
     // even when the user is calling numbers manually (not just during auto-call).
     setGameSessionActive(true);
 
-    // Detect a true page refresh: sessionStorage key is absent on fresh page load/refresh
-    // but present when the component re-mounts due to React navigation or query invalidations.
-    // Note: sessionStorage survives in-page navigation but is cleared by the browser on a
-    // hard refresh or tab close, so this check correctly identifies true page reloads.
-    const sessionKey = `bingo_session_${game.id}`;
-    const isPageRefresh = !sessionStorage.getItem(sessionKey);
-    sessionStorage.setItem(sessionKey, '1');
+    // Detect a true page reload: Navigation Timing records why the document loaded.
+    //   'reload'      → F5, refresh button, or location.reload() (the shuffle button)
+    //   'back_forward'→ user returned to the page via browser history
+    //   'navigate'    → first entry or an in-app SPA remount — never reset in this case
+    // (sessionStorage can't be used for this: it survives a same-tab reload,
+    //  so the old check only fired after a full tab close.)
+    const navEntry = (performance.getEntriesByType?.('navigation')?.[0] ?? undefined) as
+      | { type?: string }
+      | undefined;
+    const navType = navEntry?.type ?? 'navigate';
+    const isPageRefresh = navType === 'reload' || navType === 'back_forward';
 
     const existing = game.calledNumbers ?? [];
 
-    if (isPageRefresh && existing.length === 0) {
-      // True page refresh AND no numbers called yet — try IDB cache first, then reset
-      import('../../services/db').then(async ({ getGameSequence }) => {
-        const cached = await getGameSequence(game.id);
-        if (cached && cached.calledCount > 0) {
-          // Restore from IDB — user refreshed mid-game, don't lose progress
-          setSessionCalledNumbers(cached.sequence.slice(0, cached.calledCount));
-        } else {
-          offlineGameApi.reset(game.id).then(() => setSessionCalledNumbers([])).catch(() => {});
-        }
-      }).catch(() => {
-        offlineGameApi.reset(game.id).then(() => setSessionCalledNumbers([])).catch(() => {});
-      });
+    if (isPageRefresh) {
+      // True page reload (or the shuffle button, which reloads the page):
+      // always restart calling from the FIRST number of the sequence.
+      // Reset the server-side called numbers, drop the IDB cache, then
+      // re-fetch the full game to re-seed the local sequence cache at
+      // calledCount = 0 so the next call is sequence[0] again.
+      offlineGameApi.reset(game.id)
+        .then(() => offlineGameApi.get(game.id))
+        .then((g: any) => {
+          setSessionCalledNumbers([]);
+          if (g?.id && Array.isArray(g.numberSequence) && g.numberSequence.length === 75) {
+            return saveGameSequence(g.id, g.numberSequence, 0);
+          }
+        })
+        .catch(() => setSessionCalledNumbers([]));
     } else {
-      // Either not a page refresh (in-session remount) OR numbers were already called.
-      // In both cases, resume from whatever the server already has — never reset.
-      setSessionCalledNumbers(existing.length > 0 ? existing : []);
+      // In-session remount (React navigation / query invalidation) — never reset.
+      // Resume from whatever the server already has.
+      setSessionCalledNumbers(existing);
     }
     // Pre-cache cartelas for this game
     offlineGameApi.getCartelas(game.id).catch(() => {});
@@ -415,10 +423,8 @@ export const PlayBingo: React.FC = () => {
   useEffect(() => () => {
     stopAuto(true);
     setGameSessionActive(false);
-    // Do NOT remove the sessionStorage key on unmount — the browser clears sessionStorage
-    // on a true page refresh/tab close automatically. Removing it here causes a re-mount
-    // (e.g. navigating away and back) to be misidentified as a page refresh, which triggers
-    // reset() and wipes all called numbers, restarting the sequence from number 1.
+    // No cleanup needed for reload detection — Navigation Timing state is
+    // per-document and naturally only reflects a real reload or back/forward.
   }, [stopAuto]);
   useEffect(() => { if (sessionCalledNumbers.length >= 75 && autoOn) stopAuto(true); }, [sessionCalledNumbers.length, autoOn, stopAuto]);
 
