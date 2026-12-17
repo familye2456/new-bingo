@@ -990,113 +990,55 @@ export const PlayBingo: React.FC = () => {
 
             <div className="shrink-0 w-px self-stretch" style={{ background: 'rgba(255,255,255,0.1)' }} />
 
-            {/* ── Called number sequence strip (desktop only) ── */}
-            <div className="flex flex-col justify-center shrink-0 min-w-0" style={{ maxWidth: 'clamp(200px,30vw,480px)' }}>
-              {/* header row */}
-              <div className="flex items-center gap-2 mb-1.5 px-1">
-                <span className="text-xs uppercase tracking-widest font-black" style={{ color: '#fff', letterSpacing: '0.18em' }}>Called</span>
-                <div className="flex items-baseline gap-0.5 px-2.5 py-0.5 rounded-full font-black"
-                  style={{ background: 'linear-gradient(90deg,#6366f1,#8b5cf6)', boxShadow: '0 0 12px rgba(99,102,241,0.6)' }}>
-                  <span className="text-white tabular-nums" style={{ fontSize: 15 }}>{calledNumbers.length}</span>
-                  <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)' }}>/75</span>
+            {/* Last number ball + counter */}
+            {lastNumber != null && (
+            <div className="shrink-0 flex items-center gap-3">
+              {/* Counter */}
+              <div className="flex flex-col items-center justify-center gap-1">
+                <div className="flex items-baseline gap-1 px-3 py-1.5 rounded-2xl font-black"
+                  style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)', boxShadow: '0 0 18px rgba(99,102,241,0.7)', minWidth: 72, justifyContent: 'center' }}>
+                  <span className="tabular-nums text-white" style={{ fontSize: 'clamp(22px,3vw,36px)', lineHeight: 1 }}>{calledNumbers.length}</span>
+                  <span style={{ fontSize: 'clamp(13px,1.6vw,20px)', color: 'rgba(255,255,255,0.5)', lineHeight: 1 }}>/75</span>
                 </div>
                 {/* progress bar */}
-                <div className="flex-1 rounded-full overflow-hidden" style={{ height: 5, background: 'rgba(255,255,255,0.1)', minWidth: 40 }}>
+                <div className="rounded-full overflow-hidden" style={{ width: 72, height: 5, background: 'rgba(255,255,255,0.12)' }}>
                   <div className="h-full rounded-full transition-all duration-500"
                     style={{ width: `${(calledNumbers.length / 75) * 100}%`, background: 'linear-gradient(90deg,#6366f1,#22c55e)' }} />
                 </div>
               </div>
-              {/* scrollable sequence row — newest left, oldest fades right */}
-              <div
-                className="seq-strip flex gap-1.5 overflow-x-auto"
-                style={{ scrollbarWidth: 'none', msOverflowStyle: 'none', paddingBottom: 2 }}
-              >
-                <style>{`.seq-strip::-webkit-scrollbar{display:none}`}</style>
-                {calledNumbers.length === 0 ? (
-                  <span className="text-xs italic px-2" style={{ color: 'rgba(255,255,255,0.3)' }}>waiting for first number…</span>
-                ) : (
-                  [...calledNumbers].reverse().map((n, idx) => {
-                    const isLatest = idx === 0;
-                    const isRecent = idx <= 2;
-                    const color = getBingoColor(n);
-                    const size = isLatest
-                      ? 'clamp(42px,5vw,58px)'
-                      : isRecent
-                      ? 'clamp(32px,3.8vw,46px)'
-                      : 'clamp(26px,3vw,36px)';
-                    const opacity = isLatest ? 1 : isRecent ? 0.9 : Math.max(0.4, 1 - idx * 0.045);
-                    return (
-                      <div
-                        key={`${n}-${idx}`}
-                        className="shrink-0 flex flex-col items-center justify-center rounded-full font-black tabular-nums"
-                        style={{
-                          width: size, height: size,
-                          background: isLatest
-                            ? `radial-gradient(circle at 35% 30%, ${color}, ${color}99)`
-                            : `radial-gradient(circle at 35% 30%, ${color}cc, ${color}55)`,
-                          border: `${isLatest ? 3 : isRecent ? 2 : 1}px solid ${color}`,
-                          boxShadow: isLatest
-                            ? `0 0 20px ${color}, 0 0 40px ${color}66, inset 0 2px 0 rgba(255,255,255,0.3)`
-                            : isRecent
-                            ? `0 0 10px ${color}99`
-                            : 'none',
-                          opacity,
-                          fontSize: isLatest ? 'clamp(12px,1.5vw,18px)' : isRecent ? 'clamp(10px,1.2vw,14px)' : 'clamp(8px,0.95vw,12px)',
-                          color: '#fff',
-                          lineHeight: 1,
-                          textShadow: '0 1px 4px rgba(0,0,0,0.6)',
-                          transition: 'opacity 0.3s',
-                        }}
-                      >
-                        <span style={{
-                          fontSize: isLatest ? 'clamp(6px,0.7vw,9px)' : 'clamp(5px,0.55vw,7px)',
-                          letterSpacing: '0.12em', opacity: 0.9, lineHeight: 1,
-                        }}>
-                          {getBingoLetter(n)}
-                        </span>
-                        {String(n).padStart(2, '0')}
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-            </div>
-
-            <div className="shrink-0 w-px self-stretch" style={{ background: 'rgba(255,255,255,0.1)' }} />
-
-            {/* Last number ball */}
-            {lastNumber != null && (
-            <div className="shrink-0 flex items-center justify-center"
-              style={{ width: 'clamp(110px,14vw,150px)', height: 'clamp(110px,14vw,150px)' }}>
-              <div key={lastNumber} className="flex flex-col items-center justify-center relative overflow-hidden ball-container"
-                style={{
-                  width: '100%', height: '100%',
-                  borderRadius: '50%',
-                  background: `radial-gradient(circle at 35% 30%, ${getBingoColor(lastNumber)}ee, ${getBingoColor(lastNumber)}66)`,
-                  border: `3px solid ${getBingoColor(lastNumber)}`,
-                  boxShadow: `0 0 40px ${getBingoColor(lastNumber)}99, inset 0 2px 0 rgba(255,255,255,0.25)`,
-                  animation: 'ballPop 0.5s cubic-bezier(0.34,1.56,0.64,1) forwards',
-                }}>
-                  <div style={{
-                    position: 'absolute', top: 0, left: 0, width: '40%', height: '100%',
-                    background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.35), transparent)',
-                    animation: 'ballShine 0.7s 0.3s ease-out forwards',
-                    transform: 'translateX(-100%) rotate(25deg)',
-                    pointerEvents: 'none',
-                  }} />
-                  <span className="font-extrabold leading-none relative z-10"
-                    style={{ fontSize: 'clamp(11px,1.4vw,16px)', color: '#fff', letterSpacing: '0.15em', opacity: 0.9 }}>
-                    {getBingoLetter(lastNumber)}
-                  </span>
-                  <span className="font-black tabular-nums leading-none relative z-10"
-                    style={{ fontSize: 'clamp(32px,4.8vw,58px)', color: '#fff', textShadow: '0 2px 16px rgba(0,0,0,0.6)' }}>
-                    {String(lastNumber).padStart(2, '0')}
-                  </span>
-                  <div className="absolute inset-0 rounded-full pointer-events-none"
-                    style={{
-                      background: `conic-gradient(from 0deg, ${getBingoColor(lastNumber)}40, transparent, ${getBingoColor(lastNumber)}40)`,
-                      animation: 'spin 2s linear infinite',
+              {/* Ball */}
+              <div className="flex items-center justify-center"
+                style={{ width: 'clamp(110px,14vw,150px)', height: 'clamp(110px,14vw,150px)' }}>
+                <div key={lastNumber} className="flex flex-col items-center justify-center relative overflow-hidden ball-container"
+                  style={{
+                    width: '100%', height: '100%',
+                    borderRadius: '50%',
+                    background: `radial-gradient(circle at 35% 30%, ${getBingoColor(lastNumber)}ee, ${getBingoColor(lastNumber)}66)`,
+                    border: `3px solid ${getBingoColor(lastNumber)}`,
+                    boxShadow: `0 0 40px ${getBingoColor(lastNumber)}99, inset 0 2px 0 rgba(255,255,255,0.25)`,
+                    animation: 'ballPop 0.5s cubic-bezier(0.34,1.56,0.64,1) forwards',
+                  }}>
+                    <div style={{
+                      position: 'absolute', top: 0, left: 0, width: '40%', height: '100%',
+                      background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.35), transparent)',
+                      animation: 'ballShine 0.7s 0.3s ease-out forwards',
+                      transform: 'translateX(-100%) rotate(25deg)',
+                      pointerEvents: 'none',
                     }} />
+                    <span className="font-extrabold leading-none relative z-10"
+                      style={{ fontSize: 'clamp(11px,1.4vw,16px)', color: '#fff', letterSpacing: '0.15em', opacity: 0.9 }}>
+                      {getBingoLetter(lastNumber)}
+                    </span>
+                    <span className="font-black tabular-nums leading-none relative z-10"
+                      style={{ fontSize: 'clamp(32px,4.8vw,58px)', color: '#fff', textShadow: '0 2px 16px rgba(0,0,0,0.6)' }}>
+                      {String(lastNumber).padStart(2, '0')}
+                    </span>
+                    <div className="absolute inset-0 rounded-full pointer-events-none"
+                      style={{
+                        background: `conic-gradient(from 0deg, ${getBingoColor(lastNumber)}40, transparent, ${getBingoColor(lastNumber)}40)`,
+                        animation: 'spin 2s linear infinite',
+                      }} />
+                </div>
               </div>
             </div>
             )}
