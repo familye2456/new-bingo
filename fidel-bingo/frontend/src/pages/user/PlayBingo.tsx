@@ -988,7 +988,64 @@ export const PlayBingo: React.FC = () => {
               )}
             </div>
 
-            <div className="flex-1 min-w-[8px]" />
+            <div className="shrink-0 w-px self-stretch" style={{ background: 'rgba(255,255,255,0.1)' }} />
+
+            {/* ── Called number sequence strip (desktop only) ── */}
+            <div className="flex flex-col justify-center shrink-0 min-w-0" style={{ maxWidth: 'clamp(140px,22vw,320px)' }}>
+              {/* header: count badge */}
+              <div className="flex items-center gap-2 mb-1 px-0.5">
+                <span className="text-[10px] uppercase tracking-wider font-semibold" style={{ color: 'rgba(255,255,255,0.4)' }}>Called</span>
+                <span className="font-black tabular-nums text-xs px-1.5 py-0.5 rounded-full"
+                  style={{ background: 'rgba(99,102,241,0.25)', color: '#a5b4fc', border: '1px solid rgba(99,102,241,0.35)' }}>
+                  {calledNumbers.length}<span style={{ color: 'rgba(255,255,255,0.3)' }}>/75</span>
+                </span>
+              </div>
+              {/* scrollable sequence row — most recent on the right */}
+              <div
+                className="flex gap-1 overflow-x-auto pb-0.5"
+                style={{
+                  scrollbarWidth: 'none',
+                  msOverflowStyle: 'none',
+                }}
+              >
+                <style>{`.seq-strip::-webkit-scrollbar { display: none; }`}</style>
+                {calledNumbers.length === 0 ? (
+                  <span className="text-[10px] italic px-1" style={{ color: 'rgba(255,255,255,0.2)' }}>no numbers yet</span>
+                ) : (
+                  [...calledNumbers].reverse().map((n, idx) => {
+                    const isLatest = idx === 0;
+                    const color = getBingoColor(n);
+                    return (
+                      <div
+                        key={`${n}-${idx}`}
+                        className="shrink-0 flex flex-col items-center justify-center rounded-full font-black tabular-nums"
+                        style={{
+                          width: isLatest ? 'clamp(36px,4vw,48px)' : 'clamp(24px,2.8vw,34px)',
+                          height: isLatest ? 'clamp(36px,4vw,48px)' : 'clamp(24px,2.8vw,34px)',
+                          background: isLatest
+                            ? `radial-gradient(circle at 35% 30%, ${color}ee, ${color}88)`
+                            : `radial-gradient(circle at 35% 30%, ${color}99, ${color}44)`,
+                          border: `${isLatest ? 2 : 1}px solid ${color}${isLatest ? '' : '88'}`,
+                          boxShadow: isLatest ? `0 0 14px ${color}99` : 'none',
+                          opacity: isLatest ? 1 : Math.max(0.35, 1 - idx * 0.055),
+                          transition: 'opacity 0.3s',
+                          fontSize: isLatest ? 'clamp(10px,1.3vw,15px)' : 'clamp(7px,0.9vw,11px)',
+                          color: '#fff',
+                          lineHeight: 1,
+                        }}
+                      >
+                        <span style={{ fontSize: isLatest ? 'clamp(5px,0.6vw,7px)' : 'clamp(4px,0.5vw,6px)', opacity: 0.85, letterSpacing: '0.1em' }}>
+                          {getBingoLetter(n)}
+                        </span>
+                        {String(n).padStart(2, '0')}
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+
+            <div className="shrink-0 w-px self-stretch" style={{ background: 'rgba(255,255,255,0.1)' }} />
 
             {/* Last number ball */}
             {lastNumber != null && (
