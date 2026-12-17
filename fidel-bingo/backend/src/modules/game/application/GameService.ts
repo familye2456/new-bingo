@@ -27,7 +27,7 @@ export interface FinishGameResult {
   game: Game;
   /** Card number of the randomly selected bonus cartela (null if no bonus) */
   bonusCardNumber: number | null;
-  /** 50% of the bet amount credited as bonus (null if no bonus) */
+  /** Bonus amount credited (user-configured percentage of betAmount, null if no bonus) */
   bonusAmount: number | null;
 }
 
@@ -557,7 +557,7 @@ export class GameService {
     // Check if user is eligible for bonus cartela
     const user = await this.userRepo.findOne({
       where: { id: userId },
-      select: ['id', 'cartelaBonusEnabled'],
+      select: ['id', 'cartelaBonusEnabled', 'bonusPercentage'],
     });
     
     logger.info('Finishing game - user bonus check', { userId, cartelaBonusEnabled: user?.cartelaBonusEnabled, betAmount: game.betAmount });
@@ -582,8 +582,10 @@ export class GameService {
         // Pick one at random from the game's cartelas
         const picked = eligible[Math.floor(Math.random() * eligible.length)];
         bonusCardNumber = picked.cardNumber ?? null;
-        // Credit only 50% of the cartela price as the free-cartela bonus
-        bonusAmount = Math.floor(Number(game.betAmount) * 0.5);
+        // Credit the user-configured percentage of the cartela price as the bonus.
+        // bonusPercentage is stored as a plain number (e.g. 50 = 50%). Default is 50.
+        const pct = Number(user.bonusPercentage ?? 50);
+        bonusAmount = Math.floor(Number(game.betAmount) * (pct / 100));
         logger.info('Bonus cartela picked', { bonusCardNumber, bonusAmount });
       }
     }

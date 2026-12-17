@@ -87,6 +87,14 @@ export class User {
   @Column({ name: 'cartela_bonus_enabled', default: false })
   cartelaBonusEnabled!: boolean;
 
+  /**
+   * Percentage of the bet amount credited as a free-cartela bonus when a game finishes.
+   * Range: 0–100. Default 50 matches the original hardcoded behaviour.
+   * Only meaningful when cartelaBonusEnabled is true.
+   */
+  @Column({ name: 'bonus_percentage', type: 'decimal', precision: 5, scale: 2, default: 50 })
+  bonusPercentage!: number;
+
   /** Admin-assigned voice/sound pack for this user */
   @Column({ name: 'assigned_voice', nullable: true, length: 50 })
   assignedVoice?: string;

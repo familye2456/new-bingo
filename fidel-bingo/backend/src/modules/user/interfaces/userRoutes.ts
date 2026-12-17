@@ -368,6 +368,48 @@ router.patch('/:id/cartela-bonus', authorize('admin', 'agent'), async (req: Auth
   res.json({ success: true, data: updated!.sanitize() });
 });
 
+/**
+ * PATCH /users/:id/bonus-percentage
+ *
+ * Purpose:
+ *   Set the per-user bonus percentage applied when a free-cartela bonus is credited
+ *   after a game finishes. The percentage is applied to the game's betAmount:
+ *     bonusAmount = floor(betAmount × percentage / 100)
+ *
+ *   This overrides the global default of 50% on a per-user basis.
+ *
+ * Auth / Required Roles:
+ *   - admin  — may update the percentage for ANY user.
+ *   - agent  — may only update users they own (createdBy === agent.id).
+ *
+ * Request Body:
+ *   { "percentage": <number> }   — must be a number between 0 and 100 (inclusive).
+ *   Decimal values are allowed (e.g. 33.5).
+ *
+ * Response Codes:
+ *   200 — Success. Returns { success: true, data: <sanitized user object> }.
+ *   400 — VALIDATION_ERROR. percentage is missing, not a number, or out of range.
+ *   403 — FORBIDDEN. Caller is an agent who does not own the target user.
+ *   404 — NOT_FOUND. No user exists with the given :id.
+ */
+router.patch('/:id/bonus-percentage', authorize('admin', 'agent'), async (req: AuthRequest, res: Response) => {
+  const { percentage } = req.body;
+
+  if (typeof percentage !== 'number' || isNaN(percentage) || percentage < 0 || percentage > 100) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'percentage must be a number between 0 and 100');
+  }
+
+  const repo = AppDataSource.getRepository(User);
+  const user = await repo.findOne({ where: { id: req.params.id } });
+  if (!user) throw new AppError(404, 'NOT_FOUND', 'User not found');
+
+  assertAgentOwns(req.user!, user);
+
+  await repo.update(req.params.id, { bonusPercentage: percentage });
+  const updated = await repo.findOne({ where: { id: req.params.id } });
+  res.json({ success: true, data: updated!.sanitize() });
+});
+
 // Assign voice/sound to a user and notify them in real-time
 router.patch('/:id/voice', authorize('admin', 'agent'), async (req: AuthRequest, res: Response) => {
   const validVoices = ['boy sound','boy simpol','boy with symbol','boy1 sound','girl sound','girl 1','girl oro','men arada','men gold','men tigrina','hp sound','double sound'];
