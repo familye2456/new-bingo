@@ -992,7 +992,7 @@ export const PlayBingo: React.FC = () => {
 
             {/* Last number ball + counter + sequence strip */}
             {lastNumber != null && (
-            <div className="shrink-0 flex items-center gap-3">
+            <div className="flex items-center gap-3 flex-1 min-w-0">
               {/* Counter */}
               <div className="flex flex-col items-center justify-center gap-1">
                 <div className="flex items-baseline gap-1 px-3 py-1.5 rounded-2xl font-black"
@@ -1041,40 +1041,37 @@ export const PlayBingo: React.FC = () => {
                 </div>
               </div>
               {/* Sequence strip — previous numbers scrolling right of the ball */}
-              <div className="seq-strip flex flex-col gap-1 overflow-y-auto shrink-0"
+              <div className="seq-strip flex items-center gap-1.5 overflow-x-auto flex-1 min-w-0"
                 style={{
                   scrollbarWidth: 'none', msOverflowStyle: 'none',
-                  maxHeight: 'clamp(110px,14vw,150px)',
-                  width: 'clamp(130px,18vw,260px)',
+                  height: 'clamp(110px,14vw,150px)',
                 }}>
                 <style>{`.seq-strip::-webkit-scrollbar{display:none}`}</style>
-                <div className="flex flex-wrap gap-1.5">
-                  {[...calledNumbers].reverse().slice(1).map((n, idx) => {
-                    const color = getBingoColor(n);
-                    const isRecent = idx < 3;
-                    const size = isRecent ? 'clamp(28px,3.2vw,42px)' : 'clamp(22px,2.5vw,32px)';
-                    return (
-                      <div key={`seq-${n}-${idx}`}
-                        className="shrink-0 flex flex-col items-center justify-center rounded-full font-black tabular-nums"
-                        style={{
-                          width: size, height: size,
-                          background: `radial-gradient(circle at 35% 30%, ${color}cc, ${color}55)`,
-                          border: `${isRecent ? 2 : 1}px solid ${color}`,
-                          boxShadow: isRecent ? `0 0 8px ${color}99` : 'none',
-                          opacity: Math.max(0.45, 1 - idx * 0.05),
-                          fontSize: isRecent ? 'clamp(9px,1.1vw,13px)' : 'clamp(7px,0.85vw,11px)',
-                          color: '#fff',
-                          lineHeight: 1,
-                          textShadow: '0 1px 3px rgba(0,0,0,0.5)',
-                        }}>
-                        <span style={{ fontSize: 'clamp(4px,0.5vw,6px)', letterSpacing: '0.1em', opacity: 0.85 }}>
-                          {getBingoLetter(n)}
-                        </span>
-                        {String(n).padStart(2, '0')}
-                      </div>
-                    );
-                  })}
-                </div>
+                {[...calledNumbers].reverse().slice(1).map((n, idx) => {
+                  const color = getBingoColor(n);
+                  const isRecent = idx < 3;
+                  const size = isRecent ? 'clamp(36px,4.2vw,54px)' : 'clamp(28px,3.2vw,42px)';
+                  return (
+                    <div key={`seq-${n}-${idx}`}
+                      className="shrink-0 flex flex-col items-center justify-center rounded-full font-black tabular-nums"
+                      style={{
+                        width: size, height: size,
+                        background: `radial-gradient(circle at 35% 30%, ${color}cc, ${color}55)`,
+                        border: `${isRecent ? 2 : 1}px solid ${color}`,
+                        boxShadow: isRecent ? `0 0 10px ${color}99` : 'none',
+                        opacity: Math.max(0.45, 1 - idx * 0.04),
+                        fontSize: isRecent ? 'clamp(10px,1.2vw,15px)' : 'clamp(8px,0.95vw,12px)',
+                        color: '#fff',
+                        lineHeight: 1,
+                        textShadow: '0 1px 3px rgba(0,0,0,0.5)',
+                      }}>
+                      <span style={{ fontSize: 'clamp(5px,0.55vw,7px)', letterSpacing: '0.1em', opacity: 0.85 }}>
+                        {getBingoLetter(n)}
+                      </span>
+                      {String(n).padStart(2, '0')}
+                    </div>
+                  );
+                })}
               </div>
             </div>
             )}
