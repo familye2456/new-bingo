@@ -105,6 +105,8 @@ export const adminApi = {
     api.patch(`/users/${userId}/balance`, { amount: restoreAmount }),
   setCartelaBonus: (id: string, enabled: boolean) =>
     api.patch(`/users/${id}/cartela-bonus`, { enabled }),
+  setBonusPercentage: (id: string, percentage: number) =>
+    api.patch(`/users/${id}/bonus-percentage`, { percentage }),
   changePassword: (id: string, newPassword: string) =>
     api.patch(`/users/${id}/password`, { newPassword }),
   setWinPatterns: (id: string, patterns: string[] | null) =>

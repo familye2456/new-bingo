@@ -10,12 +10,13 @@ interface UserRecord {
   status: string; paymentType: 'prepaid' | 'postpaid'; balance: number;
   agentUsername?: string | null;
   cartelaBonusEnabled: boolean;
+  bonusPercentage?: number;
   lockedUntil?: string | null;
 }
 
 const emptyForm = { username: '', email: '', password: '', paymentType: 'prepaid' as 'prepaid' | 'postpaid', voice: 'boy sound' as VoiceCategory, role: 'player' as 'player' | 'agent', agentId: '' };
 const emptyAgentForm = { username: '', email: '', password: '', firstName: '', lastName: '', phone: '' };
-type ModalType = 'create' | 'create-agent' | 'edit' | 'topup' | 'deduct' | 'cartela' | 'assign-agent' | 'change-password' | null;
+type ModalType = 'create' | 'create-agent' | 'edit' | 'topup' | 'deduct' | 'cartela' | 'assign-agent' | 'change-password' | 'bonus-percentage' | null;
 
 interface CartelaRecord { id: string; cardNumber?: number; isActive: boolean; assignedAt: string; }
 
@@ -198,6 +199,9 @@ export const UserManagement: React.FC = () => {
 
   const [bonusPendingUserId, setBonusPendingUserId] = useState<string | null>(null);
   const [bonusError, setBonusError] = useState<{ userId: string; message: string } | null>(null);
+  const [bonusPercentageUser, setBonusPercentageUser] = useState<UserRecord | null>(null);
+  const [bonusPercentageInput, setBonusPercentageInput] = useState('');
+  const [bonusPercentageError, setBonusPercentageError] = useState('');
 
   const cartelajBonusMutation = useMutation({
     mutationFn: ({ userId, enabled }: { userId: string; enabled: boolean }) => {
@@ -218,10 +222,24 @@ export const UserManagement: React.FC = () => {
     },
   });
 
+  const bonusPercentageMutation = useMutation({
+    mutationFn: ({ userId, percentage }: { userId: string; percentage: number }) =>
+      adminApi.setBonusPercentage(userId, percentage),
+    onSuccess: () => {
+      setBonusPercentageError('');
+      invalidate();
+      closeModal();
+    },
+    onError: (e: any) => {
+      setBonusPercentageError(e?.response?.data?.error?.message ?? 'Failed to update percentage');
+    },
+  });
+
   const closeModal = () => {
     setModal(null); setEditUser(null); setTopUpUser(null); setDeductUser(null); setCartelaUser(null);
     setAssignAgentUser(null); setSelectedAgentId('');
     setChangePasswordUser(null); setNewPassword('');
+    setBonusPercentageUser(null); setBonusPercentageInput(''); setBonusPercentageError('');
     setForm(emptyForm); setAgentForm(emptyAgentForm);
     setTopUpAmount(''); setDeductAmount(''); setRangeFrom(''); setRangeTo(''); setAssignCartelaError(''); setAssignCartelaSuccess('');
     setRemoveFrom(''); setRemoveTo(''); setRemoveError(''); setRemoveSuccess('');
@@ -654,6 +672,63 @@ export const UserManagement: React.FC = () => {
         </ModalWrap>
       )}
 
+      {modal === 'bonus-percentage' && bonusPercentageUser && (
+        <ModalWrap title={`Bonus Percentage — ${bonusPercentageUser.username}`} onClose={closeModal}>
+          <div className="space-y-4">
+            <p className="text-xs text-gray-500">
+              Set how much of the bet amount is credited as bonus when this user finishes a game.
+              Current: <span className="font-semibold text-gray-700">{bonusPercentageUser.bonusPercentage ?? 50}%</span>
+            </p>
+            <div>
+              <label className="block text-xs font-medium text-gray-600 mb-1.5">Bonus Percentage (0 – 100)</label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  step={1}
+                  value={bonusPercentageInput}
+                  onChange={(e) => setBonusPercentageInput(e.target.value)}
+                  className={inputCls}
+                  placeholder="e.g. 50"
+                />
+                <span className="text-sm font-medium text-gray-500 shrink-0">%</span>
+              </div>
+            </div>
+            {bonusPercentageError && (
+              <p className="text-xs text-red-500">{bonusPercentageError}</p>
+            )}
+            <div className="flex gap-2 pt-1 flex-wrap">
+              {[25, 50, 75, 100].map((p) => (
+                <button key={p} onClick={() => setBonusPercentageInput(String(p))}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${bonusPercentageInput === String(p) ? 'bg-orange-500 text-white border-orange-500' : 'bg-gray-50 text-gray-600 border-gray-200 hover:border-orange-300'}`}>
+                  {p}%
+                </button>
+              ))}
+            </div>
+            <div className="flex gap-3 pt-1">
+              <button
+                onClick={() => {
+                  const pct = parseFloat(bonusPercentageInput);
+                  if (isNaN(pct) || pct < 0 || pct > 100) {
+                    setBonusPercentageError('Enter a number between 0 and 100');
+                    return;
+                  }
+                  bonusPercentageMutation.mutate({ userId: bonusPercentageUser.id, percentage: pct });
+                }}
+                disabled={bonusPercentageMutation.isPending}
+                className="flex-1 bg-orange-500 text-white py-2.5 rounded-xl text-sm font-medium hover:bg-orange-600 disabled:opacity-50 transition-colors"
+              >
+                {bonusPercentageMutation.isPending ? 'Saving...' : 'Save'}
+              </button>
+              <button onClick={closeModal} className="flex-1 bg-gray-100 text-gray-700 py-2.5 rounded-xl text-sm font-medium hover:bg-gray-200 transition-colors">
+                Cancel
+              </button>
+            </div>
+          </div>
+        </ModalWrap>
+      )}
+
       {/* Header */}
       <div className="flex items-center justify-between mb-4 sm:mb-6">
         {/* Tabs */}
@@ -886,6 +961,13 @@ export const UserManagement: React.FC = () => {
                             </svg>
                           )}
                         </button>
+                        <button
+                          onClick={() => { setBonusPercentageUser(u); setBonusPercentageInput(String(u.bonusPercentage ?? 50)); setBonusPercentageError(''); setModal('bonus-percentage'); }}
+                          title={`Bonus percentage: ${u.bonusPercentage ?? 50}%`}
+                          className="p-1.5 rounded-lg hover:bg-orange-50 text-gray-400 hover:text-orange-500 transition-colors text-xs font-bold"
+                        >
+                          %
+                        </button>
                         {isAdmin && (
                           <button onClick={() => { setAssignAgentUser(u); setSelectedAgentId(''); setModal('assign-agent'); }} title="Assign to agent"
                             className="p-1.5 rounded-lg hover:bg-purple-50 text-gray-400 hover:text-purple-600 transition-colors">
@@ -1005,6 +1087,12 @@ export const UserManagement: React.FC = () => {
                 className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium ${u.cartelaBonusEnabled ? 'bg-yellow-100 text-yellow-700' : 'bg-gray-100 text-gray-600'} ${bonusPendingUserId === u.id ? 'opacity-50 cursor-not-allowed' : ''}`}
               >
                 {bonusPendingUserId === u.id ? '⏳ Bonus...' : u.cartelaBonusEnabled ? '🎁 Bonus ON' : '🎁 Bonus'}
+              </button>
+              <button
+                onClick={() => { setBonusPercentageUser(u); setBonusPercentageInput(String(u.bonusPercentage ?? 50)); setBonusPercentageError(''); setModal('bonus-percentage'); }}
+                className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-orange-50 text-orange-600 text-xs font-medium"
+              >
+                🎯 {u.bonusPercentage ?? 50}%
               </button>
               {bonusError?.userId === u.id && (
                 <p className="text-xs text-red-500 mt-1.5 flex items-center gap-1 w-full">
