@@ -991,50 +991,67 @@ export const PlayBingo: React.FC = () => {
             <div className="shrink-0 w-px self-stretch" style={{ background: 'rgba(255,255,255,0.1)' }} />
 
             {/* ── Called number sequence strip (desktop only) ── */}
-            <div className="flex flex-col justify-center shrink-0 min-w-0" style={{ maxWidth: 'clamp(140px,22vw,320px)' }}>
-              {/* header: count badge */}
-              <div className="flex items-center gap-2 mb-1 px-0.5">
-                <span className="text-[10px] uppercase tracking-wider font-semibold" style={{ color: 'rgba(255,255,255,0.4)' }}>Called</span>
-                <span className="font-black tabular-nums text-xs px-1.5 py-0.5 rounded-full"
-                  style={{ background: 'rgba(99,102,241,0.25)', color: '#a5b4fc', border: '1px solid rgba(99,102,241,0.35)' }}>
-                  {calledNumbers.length}<span style={{ color: 'rgba(255,255,255,0.3)' }}>/75</span>
-                </span>
+            <div className="flex flex-col justify-center shrink-0 min-w-0" style={{ maxWidth: 'clamp(200px,30vw,480px)' }}>
+              {/* header row */}
+              <div className="flex items-center gap-2 mb-1.5 px-1">
+                <span className="text-xs uppercase tracking-widest font-black" style={{ color: '#fff', letterSpacing: '0.18em' }}>Called</span>
+                <div className="flex items-baseline gap-0.5 px-2.5 py-0.5 rounded-full font-black"
+                  style={{ background: 'linear-gradient(90deg,#6366f1,#8b5cf6)', boxShadow: '0 0 12px rgba(99,102,241,0.6)' }}>
+                  <span className="text-white tabular-nums" style={{ fontSize: 15 }}>{calledNumbers.length}</span>
+                  <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)' }}>/75</span>
+                </div>
+                {/* progress bar */}
+                <div className="flex-1 rounded-full overflow-hidden" style={{ height: 5, background: 'rgba(255,255,255,0.1)', minWidth: 40 }}>
+                  <div className="h-full rounded-full transition-all duration-500"
+                    style={{ width: `${(calledNumbers.length / 75) * 100}%`, background: 'linear-gradient(90deg,#6366f1,#22c55e)' }} />
+                </div>
               </div>
-              {/* scrollable sequence row — most recent on the right */}
+              {/* scrollable sequence row — newest left, oldest fades right */}
               <div
-                className="flex gap-1 overflow-x-auto pb-0.5"
-                style={{
-                  scrollbarWidth: 'none',
-                  msOverflowStyle: 'none',
-                }}
+                className="seq-strip flex gap-1.5 overflow-x-auto"
+                style={{ scrollbarWidth: 'none', msOverflowStyle: 'none', paddingBottom: 2 }}
               >
-                <style>{`.seq-strip::-webkit-scrollbar { display: none; }`}</style>
+                <style>{`.seq-strip::-webkit-scrollbar{display:none}`}</style>
                 {calledNumbers.length === 0 ? (
-                  <span className="text-[10px] italic px-1" style={{ color: 'rgba(255,255,255,0.2)' }}>no numbers yet</span>
+                  <span className="text-xs italic px-2" style={{ color: 'rgba(255,255,255,0.3)' }}>waiting for first number…</span>
                 ) : (
                   [...calledNumbers].reverse().map((n, idx) => {
                     const isLatest = idx === 0;
+                    const isRecent = idx <= 2;
                     const color = getBingoColor(n);
+                    const size = isLatest
+                      ? 'clamp(42px,5vw,58px)'
+                      : isRecent
+                      ? 'clamp(32px,3.8vw,46px)'
+                      : 'clamp(26px,3vw,36px)';
+                    const opacity = isLatest ? 1 : isRecent ? 0.9 : Math.max(0.4, 1 - idx * 0.045);
                     return (
                       <div
                         key={`${n}-${idx}`}
                         className="shrink-0 flex flex-col items-center justify-center rounded-full font-black tabular-nums"
                         style={{
-                          width: isLatest ? 'clamp(36px,4vw,48px)' : 'clamp(24px,2.8vw,34px)',
-                          height: isLatest ? 'clamp(36px,4vw,48px)' : 'clamp(24px,2.8vw,34px)',
+                          width: size, height: size,
                           background: isLatest
-                            ? `radial-gradient(circle at 35% 30%, ${color}ee, ${color}88)`
-                            : `radial-gradient(circle at 35% 30%, ${color}99, ${color}44)`,
-                          border: `${isLatest ? 2 : 1}px solid ${color}${isLatest ? '' : '88'}`,
-                          boxShadow: isLatest ? `0 0 14px ${color}99` : 'none',
-                          opacity: isLatest ? 1 : Math.max(0.35, 1 - idx * 0.055),
-                          transition: 'opacity 0.3s',
-                          fontSize: isLatest ? 'clamp(10px,1.3vw,15px)' : 'clamp(7px,0.9vw,11px)',
+                            ? `radial-gradient(circle at 35% 30%, ${color}, ${color}99)`
+                            : `radial-gradient(circle at 35% 30%, ${color}cc, ${color}55)`,
+                          border: `${isLatest ? 3 : isRecent ? 2 : 1}px solid ${color}`,
+                          boxShadow: isLatest
+                            ? `0 0 20px ${color}, 0 0 40px ${color}66, inset 0 2px 0 rgba(255,255,255,0.3)`
+                            : isRecent
+                            ? `0 0 10px ${color}99`
+                            : 'none',
+                          opacity,
+                          fontSize: isLatest ? 'clamp(12px,1.5vw,18px)' : isRecent ? 'clamp(10px,1.2vw,14px)' : 'clamp(8px,0.95vw,12px)',
                           color: '#fff',
                           lineHeight: 1,
+                          textShadow: '0 1px 4px rgba(0,0,0,0.6)',
+                          transition: 'opacity 0.3s',
                         }}
                       >
-                        <span style={{ fontSize: isLatest ? 'clamp(5px,0.6vw,7px)' : 'clamp(4px,0.5vw,6px)', opacity: 0.85, letterSpacing: '0.1em' }}>
+                        <span style={{
+                          fontSize: isLatest ? 'clamp(6px,0.7vw,9px)' : 'clamp(5px,0.55vw,7px)',
+                          letterSpacing: '0.12em', opacity: 0.9, lineHeight: 1,
+                        }}>
                           {getBingoLetter(n)}
                         </span>
                         {String(n).padStart(2, '0')}
